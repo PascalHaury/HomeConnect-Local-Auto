@@ -80,9 +80,6 @@
     },
     "create_entry": {
       "native_complete": "{configured} appliance entries added. {failed} operations failed or were skipped; affected appliances can be retried later."
-    },
-    "device_auth": {
-      "description": "Schließe Anmeldung und Zustimmung auf der Home-Connect-Seite ab. Home Assistant fährt automatisch fort. Falls die Seite nicht geöffnet wurde, verwende die Schaltfläche unten."
     }
   },
   "entity": {

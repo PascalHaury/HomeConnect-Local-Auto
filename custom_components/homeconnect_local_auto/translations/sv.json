@@ -38,9 +38,6 @@
     },
     "progress": {
       "authorize_device": "[**Logga in på Home Connect**]({verification_uri_complete})\n\nSlutför inloggning och samtycke. Home Assistant fortsätter automatiskt utan kodinmatning eller extra bekräftelse."
-    },
-    "device_auth": {
-      "description": "Slutför inloggning och samtycke på Home Connect-sidan. Home Assistant fortsätter automatiskt. Använd knappen nedan om sidan inte öppnas."
     }
   },
   "entity": {

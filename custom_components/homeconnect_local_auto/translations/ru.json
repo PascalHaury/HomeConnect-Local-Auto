@@ -38,9 +38,6 @@
     },
     "progress": {
       "authorize_device": "[**Войти в Home Connect**]({verification_uri_complete})\n\nВойдите и подтвердите доступ. Home Assistant продолжит автоматически, без ввода кода и дополнительных подтверждений."
-    },
-    "device_auth": {
-      "description": "Войдите и подтвердите доступ на странице Home Connect. Home Assistant продолжит автоматически. Если страница не открылась, нажмите кнопку ниже."
     }
   },
   "entity": {

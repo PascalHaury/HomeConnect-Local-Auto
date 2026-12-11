@@ -38,9 +38,6 @@
     },
     "progress": {
       "authorize_device": "[**Aanmelden bij Home Connect**]({verification_uri_complete})\n\nMeld je aan en geef toestemming. Home Assistant gaat automatisch verder; je hoeft geen code in te voeren of opnieuw te bevestigen."
-    },
-    "device_auth": {
-      "description": "Meld je aan en geef toestemming op de Home Connect-pagina. Home Assistant gaat automatisch verder. Gebruik de knop hieronder als de pagina niet opent."
     }
   },
   "entity": {

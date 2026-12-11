@@ -90,9 +90,6 @@
     },
     "create_entry": {
       "native_complete": "{configured} appliance entries added. {failed} operations failed or were skipped; affected appliances can be retried later."
-    },
-    "device_auth": {
-      "description": "Complete sign-in and consent in the Home Connect page. Home Assistant continues automatically. If the page did not open, use the button below."
     }
   },
   "entity": {

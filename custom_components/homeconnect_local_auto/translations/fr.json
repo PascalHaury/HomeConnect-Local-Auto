@@ -38,9 +38,6 @@
     },
     "progress": {
       "authorize_device": "[**Se connecter à Home Connect**]({verification_uri_complete})\n\nConnectez-vous et autorisez l’accès. Home Assistant poursuit automatiquement, sans saisie de code ni confirmation supplémentaire."
-    },
-    "device_auth": {
-      "description": "Connectez-vous et autorisez l’accès sur la page Home Connect. Home Assistant poursuit automatiquement. Si la page ne s’ouvre pas, utilisez le bouton ci-dessous."
     }
   },
   "entity": {

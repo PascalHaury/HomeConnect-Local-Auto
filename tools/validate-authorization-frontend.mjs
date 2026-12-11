@@ -14,9 +14,19 @@ const step = {
 const html = (strings, ...values) => strings.reduce((result, part, index) => result + part + (values[index] ?? ""), "");
 const translations = JSON.parse(await readFile(new URL("../custom_components/homeconnect_local_auto/translations/en.json", import.meta.url), "utf8"));
 const keys = [];
+const externalDescriptionKey = "ui.panel.config.integrations.config_flow.external_step.description";
+const openWebsiteKey = "ui.panel.config.integrations.config_flow.external_step.open_site";
+// Built-in frontend strings live under ui.*, not the integration's component.* tree.
+const builtInTranslations = {
+  [externalDescriptionKey]: "This step requires you to visit an external website to be completed.",
+  [openWebsiteKey]: "Open website",
+};
 const hass = { localize(key, placeholders = {}) {
   keys.push(key);
-  let value = key.split(".").slice(2).reduce((object, field) => object?.[field], translations);
+  const componentPrefix = "component.homeconnect_local_auto.";
+  let value = key.startsWith(componentPrefix)
+    ? key.slice(componentPrefix.length).split(".").reduce((object, field) => object?.[field], translations)
+    : builtInTranslations[key];
   if (typeof value !== "string") return "";
   for (const [field, replacement] of Object.entries(placeholders)) value = value.replaceAll(`{${field}}`, replacement);
   return value;
@@ -37,6 +47,7 @@ function method(text, name, next) {
     .replaceAll(" as ConfigEntry", "");
 }
 for (const version of versions) {
+  keys.length = 0;
   const manifest = JSON.parse(await source(`core/${version}/homeassistant/components/frontend/manifest.json`));
   const tag = manifest.requirements.find((requirement) => requirement.startsWith("home-assistant-frontend==")).split("==")[1];
   const prefix = `frontend/${tag}/src/dialogs/config-flow/`;
@@ -55,7 +66,15 @@ for (const version of versions) {
   const externalDescription = method(renderers, "renderExternalStepDescription", "    renderCreateEntryDescription");
   const flowConfig = vm.runInNewContext(`({${externalDescription}})`, sandbox);
   const description = flowConfig.renderExternalStepDescription(hass, step);
-  assert(description.includes("Home Connect"), "The release-specific external translation path resolves");
+  assert(description.includes(builtInTranslations[externalDescriptionKey]), "The native generic external description resolves");
+  assert(keys.includes(externalDescriptionKey));
+  // Older releases request config.<step_id>.description, which is not a valid
+  // integration translation schema path. Their native generic text is enough.
+  if (externalDescription.includes(".config.step.${step.step_id}.description")) {
+    assert(description.includes(translations.config.step.device_auth.description));
+  } else {
+    assert(!description.includes(translations.config.step.device_auth.description));
+  }
   if (dialog.includes("_renderFooter(")) {
     const footerMethod = method(dialog, "_renderFooter", "  protected firstUpdated");
     const nativeFooter = vm.runInNewContext(`({${footerMethod}})`, sandbox);
@@ -65,6 +84,7 @@ for (const version of versions) {
     const footer = nativeFooter._renderFooter();
     assert(footer.includes(`href=${url}`), "Native external footer carries the complete URL");
     assert(footer.includes('slot="primaryAction"'), "Popup-blocked fallback is the primary action");
+    assert(footer.includes(builtInTranslations[openWebsiteKey]));
   } else {
     // Older supported releases render their prominent button inside the external step.
     const render = external.slice(external.indexOf("protected render()"), external.indexOf("  protected firstUpdated"))
@@ -76,6 +96,7 @@ for (const version of versions) {
     const content = native.render();
     assert(content.includes(`href=${url}`));
     assert(content.includes('class="open-button"'));
+    assert(content.includes(builtInTranslations[openWebsiteKey]));
   }
 
   const opened = [];

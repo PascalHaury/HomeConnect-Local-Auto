@@ -1,0 +1,14 @@
+{
+  "source": "https://github.com/home-assistant/core/blob/2026.8.1/script/hassfest/translations.py",
+  "source_sha256": "9e79c9e494dc587a7a47070dc3aa1f6373253a533c749cf06e94d1af3fb3d0bd",
+  "config_keys": [
+    "abort",
+    "create_entry",
+    "error",
+    "flow_title",
+    "initiate_flow",
+    "progress",
+    "step",
+    "title"
+  ]
+}

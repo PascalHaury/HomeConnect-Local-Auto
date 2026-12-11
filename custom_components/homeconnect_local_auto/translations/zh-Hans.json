@@ -38,9 +38,6 @@
     },
     "progress": {
       "authorize_device": "[**登录 Home Connect**]({verification_uri_complete})\n\n完成登录并授权后，Home Assistant 将自动继续，无需输入验证码或再次提交。"
-    },
-    "device_auth": {
-      "description": "请在 Home Connect 页面完成登录并授权。Home Assistant 将自动继续。如果页面未打开，请点击下方按钮。"
     }
   },
   "entity": {

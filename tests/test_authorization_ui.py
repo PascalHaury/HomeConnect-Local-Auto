@@ -45,10 +45,20 @@ def test_authorization_progress_translation_contract(language: str) -> None:
     assert "**" in rendered
     assert "{user_code}" not in content
     assert "{verification_uri}" not in content
-    assert (
-        translations["config"]["device_auth"]["description"]
-        == (translations["config"]["step"]["device_auth"]["description"])
+    assert translations["config"]["step"]["device_auth"]["description"]
+    assert "device_auth" not in translations["config"]
+
+
+@pytest.mark.parametrize("language", sorted(path.stem for path in TRANSLATIONS.glob("*.json")))
+def test_config_translation_schema_keys(language: str) -> None:
+    """Reject unknown config keys using the allowed keys exported by actual Hassfest."""
+    reference = json.loads(
+        (Path(__file__).parent / "fixtures/hassfest_translation_config_keys.json").read_text(
+            encoding="utf-8"
+        )
     )
+    translations = json.loads((TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8"))
+    assert set(translations["config"]) <= set(reference["config_keys"])
 
 
 @pytest.mark.usefixtures("socket_enabled", "device_flow_setup")

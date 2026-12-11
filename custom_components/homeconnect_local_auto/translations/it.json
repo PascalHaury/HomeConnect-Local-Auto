@@ -38,9 +38,6 @@
     },
     "progress": {
       "authorize_device": "[**Accedi a Home Connect**]({verification_uri_complete})\n\nCompleta l’accesso e il consenso. Home Assistant prosegue automaticamente, senza inserire codici o ulteriori conferme."
-    },
-    "device_auth": {
-      "description": "Completa l’accesso e il consenso nella pagina Home Connect. Home Assistant prosegue automaticamente. Se la pagina non si apre, usa il pulsante qui sotto."
     }
   },
   "entity": {
