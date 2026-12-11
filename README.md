@@ -11,7 +11,7 @@ HomeConnect-Local-Auto is an independent Home Assistant integration for Bosch, S
 
 The project focuses on reliability, straightforward setup and maintainable software — without additional containers, MQTT bridges or background services.
 
-> **Development preview (`0.1.0-dev.2`):** Native account authorization, automatic profile/key retrieval and multi-appliance setup are integrated and tested synthetically. **Regular account login is not publicly operational yet:** this project has no provider-issued OAuth client or local-profile/key grants. End users will not be asked to register developer applications or enter client IDs/secrets. See the [exact authorization prerequisites and implementation status](docs/native-onboarding.md). Real-account authentication and physical endurance testing remain pending.
+> **Development preview (`0.1.0-dev.3`):** Secretless Device Flow, appliance enumeration, TLS key retrieval and IDDF retrieval were verified by the owner against Home Connect EU production using this project's own registered client. This build integrates that workflow with automatic polling and multi-appliance setup. **Public Client ID distribution approval is pending:** the identity remains private and public checkouts explicitly report unprovisioned login. Additional user accounts and physical appliance/endurance validation remain release gates. See [Device Flow status](docs/native-onboarding.md).
 
 ## Features
 
@@ -37,9 +37,9 @@ The project focuses on reliability, straightforward setup and maintainable softw
 
 ### 2. Sign in to Home Connect
 
-Pair your appliances with your regular Home Connect account. Native login is the intended primary setup method. The integration currently reports the project authorization prerequisite unless a legitimately approved project client has been provisioned by the owner; do not register an individual developer application to work around that message.
+Pair your appliances with your regular Home Connect account. In an owner-provisioned private preview build, choose **Sign in to Home Connect (EU)** and continue. Open the provider link displayed by Home Assistant, enter the displayed code, confirm the matching code and sign in normally. MFA, CAPTCHA and consent stay on the provider page.
 
-With approved project provisioning, choose **Sign in to Home Connect**, select your region, authenticate and authorize on the provider's page. Home Assistant's native callback completes sign-in without copying a redirect URL. Appliance profiles and local communication keys are then retrieved automatically; no external downloader or manual key extraction is part of this workflow.
+Home Assistant polls automatically while you sign in, then retrieves appliance profiles and local communication keys. No client secret, developer registration, copied redirect URL, external downloader or additional service is required. Only the EU production account workflow is verified. Public checkouts omit the private project Client ID until distribution approval; the owner handles provisioning, never ordinary users.
 
 ### 3. Add your appliances
 
@@ -53,7 +53,7 @@ Once configured, monitoring and control take place entirely over your local netw
 
 ### Advanced fallback: existing profile ZIP
 
-If you already possess a valid private openHAB-format ZIP, choose **Advanced: import an existing profile ZIP**. It remains optional and does not require developer credentials. See the [advanced import guide](docs/profile-import.md), which separately labels external tooling. Native login is the intended primary product workflow; it is not advertised as publicly available before provider authorization is established.
+If you already possess a valid private openHAB-format ZIP, choose **Advanced: import an existing profile ZIP**. It remains optional and does not require developer credentials. See the [advanced import guide](docs/profile-import.md), which separately labels external tooling. Native login is the intended primary product workflow; it is not advertised as publicly available before Client ID distribution approval.
 
 ## Switching from Home Connect Local
 
@@ -74,7 +74,7 @@ HomeConnect-Local-Auto is maintained independently with its own development road
 | `main` | Stable, explicitly approved releases |
 | `dev` | Active development and pre-releases |
 
-The first priority is native onboarding and its project/provider authorization gate, followed by physical appliance validation and remaining stability work.
+The first priority is Device Flow onboarding and its distribution approval gate, followed by physical appliance validation and remaining stability work.
 
 - [Releases](https://github.com/PascalHaury/HomeConnect-Local-Auto/releases)
 - [Changelog](CHANGELOG.md)

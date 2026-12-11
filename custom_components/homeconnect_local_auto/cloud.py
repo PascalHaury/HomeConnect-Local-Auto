@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import re
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote
 
 from aiohttp import ClientError, ClientTimeout
 
@@ -34,29 +32,6 @@ class CloudError(Exception):
         self.status = status
 
 
-def account_subject(token: str) -> str:
-    """Read an account routing hint; the provider authenticates every request."""
-    try:
-        return _account_subject(token)
-    except (ValueError, KeyError, TypeError, RecursionError):
-        msg = "invalid_response"
-        raise CloudError(msg, "account") from None
-
-
-def _account_subject(token: str) -> str:
-    if (
-        len(token) > MAX_JSON_BYTES
-        or not re.fullmatch(r"[A-Za-z0-9_.=-]+", token)
-        or len(parts := token.split(".")) != 3
-    ):
-        raise ValueError
-    payload = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
-    subject = payload["sub"]
-    if not isinstance(subject, str) or not re.fullmatch(r"[A-Za-z0-9_:@.-]{1,256}", subject):
-        raise ValueError
-    return subject
-
-
 async def request_bytes(  # noqa: PLR0913
     session: ClientSession,
     method: str,
@@ -66,6 +41,7 @@ async def request_bytes(  # noqa: PLR0913
     limit: int = MAX_JSON_BYTES,
     headers: dict | None = None,
     data: dict | None = None,
+    oauth: bool = False,
 ) -> bytes:
     """Bound compressed/expanded response reads and reject credential-bearing redirects."""
     try:
@@ -77,7 +53,7 @@ async def request_bytes(  # noqa: PLR0913
             timeout=REQUEST_TIMEOUT,
             allow_redirects=False,
         ) as response:
-            if response.status != 200:
+            if response.status != 200 and not (oauth and response.status == 400):
                 reason = "provider_unavailable"
                 if response.status in (400, 401):
                     reason = "invalid_auth"
@@ -114,6 +90,23 @@ async def request_json(session: ClientSession, method: str, url: str, **kwargs: 
     if not isinstance(result, dict):
         msg = "invalid_response"
         raise CloudError(msg, kwargs["operation"])
+    if kwargs.get("oauth") and "error" in result:
+        reasons = {
+            "authorization_pending": "authorization_pending",
+            "slow_down": "slow_down",
+            "access_denied": "auth_cancelled",
+            "expired_token": "auth_expired",
+            "invalid_scope": "permission_denied",
+            "unauthorized_client": "native_login_unavailable",
+            "invalid_client": "native_login_unavailable",
+            "temporarily_unavailable": "provider_unavailable",
+            "server_error": "provider_unavailable",
+        }
+        error = result["error"]
+        reason = reasons.get(error, "invalid_auth") if isinstance(error, str) else "invalid_auth"
+        if reason in ("authorization_pending", "slow_down") and kwargs["operation"] != "token":
+            reason = "invalid_response"
+        raise CloudError(reason, kwargs["operation"])
     return result
 
 
@@ -123,6 +116,7 @@ class ProfileClient:
     def __init__(self, session: ClientSession, region: str, token: str) -> None:
         self._session = session
         self._base = REGIONS[region][1]
+        self._api = REGIONS[region][0]
         self._token = token
 
     def clear(self) -> None:
@@ -131,11 +125,15 @@ class ProfileClient:
 
     async def appliances(self) -> list[dict]:
         """Enumerate non-demo appliances, rejecting ambiguous identities."""
-        subject = account_subject(self._token)
-        data = await self._json(
-            f"/api/account/v2/accounts/{quote(subject, safe='')}/paired-appliances", "enumeration"
+        data = await request_json(
+            self._session,
+            "GET",
+            self._api + "/api/homeappliances",
+            operation="enumeration",
+            headers={"Authorization": f"Bearer {self._token}", "Accept": "application/json"},
         )
-        appliances = data.get("appliances")
+        payload = data.get("data")
+        appliances = payload.get("homeappliances") if isinstance(payload, dict) else None
         if not isinstance(appliances, list) or len(appliances) > MAX_APPLIANCES:
             msg = "invalid_response"
             raise CloudError(msg, "enumeration")

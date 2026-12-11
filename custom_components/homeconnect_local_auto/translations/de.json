@@ -21,24 +21,15 @@
       },
       "user": {
         "title": "Set up HomeConnect-Local-Auto",
-        "description": "Account sign-in is the intended setup method. Native login requires project-level provider approval; it is not publicly operational yet. ZIP import is an advanced fallback.",
+        "description": "Sign in to retrieve appliance profiles and local keys. Private EU Device Flow preview; public Client ID distribution approval is pending. ZIP import is an advanced fallback.",
         "menu_options": {
           "login": "Sign in to Home Connect",
           "upload": "Advanced: import an existing profile ZIP"
         }
       },
       "login": {
-        "title": "Home Connect account region",
-        "description": "Sign in and authorize in your browser. Never enter your password or developer credentials in this integration. Native login is unavailable until the project owner obtains provider authorization. [Status and prerequisites](https://github.com/PascalHaury/HomeConnect-Local-Auto/blob/dev/docs/native-onboarding.md). Disable the original integration entry for each appliance before continuing.",
-        "data": {
-          "region": "Account region"
-        }
-      },
-      "pick_implementation": {
-        "title": "Select project authorization",
-        "data": {
-          "implementation": "Project authorization"
-        }
+        "title": "Sign in to Home Connect (EU)",
+        "description": "Continue to receive a sign-in link and code. Use your normal Home Connect account in the provider browser page. No developer registration or client secret is needed. Disable the original integration entry for each appliance before continuing."
       },
       "cloud_devices": {
         "title": "Select appliances",
@@ -55,12 +46,16 @@
           "add_when_available": "Save now and connect when available",
           "skip": "Skip this appliance"
         }
+      },
+      "device_auth": {
+        "title": "Authorize HomeConnect-Local-Auto",
+        "description": "Open [Home Connect sign-in]({verification_uri}) and enter code **{user_code}**. Confirm that the code matches, sign in and approve access. Home Assistant checks automatically. This attempt expires within 10 minutes."
       }
     },
     "error": {
       "cannot_connect": "Verbindung zum Gerät fehlgeschlagen",
       "already_configured": "Dieses Gerät ist bereits konfiguriert",
-      "native_login_unavailable": "Native login is not publicly operational: the project owner still needs provider authorization for profile and local-key access. No developer registration is required from end users. An existing profile ZIP can be imported from the advanced setup menu."
+      "native_login_unavailable": "This build has no provisioned project Client ID, or the provider rejected it. Public distribution approval is pending. End users do not register developer applications. Advanced ZIP import remains available."
     },
     "abort": {
       "auth_failed": "Authentifizierung fehlgeschlagen",
@@ -82,13 +77,11 @@
       "invalid_profile": "A downloaded appliance profile or communication key is incomplete or invalid.",
       "no_new_appliances": "No new supported appliance profiles were available. Existing entries were kept.",
       "onboarding_complete": "Setup ended. {configured} appliance entries added. {failed} operations failed or were skipped; affected appliances can be retried later.",
-      "native_login_unavailable": "Native login is not publicly operational: the project owner still needs provider authorization for profile and local-key access. No developer registration is required from end users. An existing profile ZIP can be imported from the advanced setup menu.",
-      "oauth_implementation_unavailable": "Project authorization is currently unavailable. Retry setup later.",
-      "authorize_url_timeout": "Starting sign-in timed out. Retry setup.",
-      "no_url_available": "Configure a Home Assistant callback URL before starting sign-in. {docs_url}"
+      "native_login_unavailable": "This build has no provisioned project Client ID, or the provider rejected it. Public distribution approval is pending. End users do not register developer applications. Advanced ZIP import remains available."
     },
     "progress": {
-      "download_profiles": "Signing in and retrieving appliance profiles and local keys?"
+      "download_profiles": "Retrieving appliance profiles and local keys",
+      "authorize_device": "Waiting for Home Connect authorization"
     },
     "create_entry": {
       "native_complete": "{configured} appliance entries added. {failed} operations failed or were skipped; affected appliances can be retried later."
@@ -2736,8 +2729,5 @@
         }
       }
     }
-  },
-  "application_credentials": {
-    "description": "Project-owner validation only: use a provider-approved project client with explicit profile and local-key grants. End users must not register developer applications. See [project prerequisites]({more_info_url})."
   }
 }

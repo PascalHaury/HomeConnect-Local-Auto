@@ -1,16 +1,13 @@
-"""Synthetic OAuth, native assets and batch onboarding; no real provider account."""
+"""Synthetic Device Flow, native assets and batch onboarding; no real provider account."""
 
 from __future__ import annotations
 
 import asyncio
 import io
-import json
-import logging
 from base64 import urlsafe_b64encode
 from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import parse_qs, urlparse
 from zipfile import ZipFile
 
 import pytest
@@ -33,10 +30,6 @@ from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import CONF_HOST
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.config_entry_oauth2_flow import (
-    _decode_jwt,
-    async_register_implementation,
-)
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from . import MockAppliance
@@ -50,11 +43,7 @@ if TYPE_CHECKING:
 
 KEY = urlsafe_b64encode(b"synthetic-key-for-native-profile!"[:32]).decode()
 IV = urlsafe_b64encode(b"synthetic-iv-1234"[:16]).decode()
-TOKEN = (
-    "header."
-    + urlsafe_b64encode(json.dumps({"sub": "synthetic-account"}).encode()).decode()
-    + ".signature"
-)
+TOKEN = "synthetic-opaque-token"  # noqa: S105
 DESCRIPTION = b"""<device><description><brand>Synthetic</brand><type>Dishwasher</type>
 <model>Test</model><version>1</version><revision>0</revision></description></device>"""
 FEATURES = b"""<featureMappingFile><featureDescription><feature refUID="1">Test.Feature</feature>
@@ -65,7 +54,7 @@ FEATURES = b"""<featureMappingFile><featureDescription><feature refUID="1">Test.
 
 def metadata(ha_id: str = "synthetic-1") -> dict:
     """Produce an appliance with no production identifiers or credentials."""
-    return {"haId": ha_id, "haType": "Dishwasher", "brand": "Synthetic", "vib": "Test"}
+    return {"haId": ha_id, "type": "Dishwasher", "brand": "Synthetic", "vib": "Test"}
 
 
 def archive(ha_id: str = "synthetic-1", *, description: bytes = DESCRIPTION) -> bytes:
@@ -79,12 +68,11 @@ def archive(ha_id: str = "synthetic-1", *, description: bytes = DESCRIPTION) -> 
 
 def mock_assets(
     aioclient_mock: AiohttpClientMocker,
-    region: str = "EU",
     *,
     count: int = 1,
 ) -> None:
     """Mock the complete actual endpoint chain, not a fake profile downloader."""
-    api, assets = cloud.REGIONS[region]
+    api, assets = cloud.REGIONS["EU"]
     aioclient_mock.post(
         api + "/security/oauth/token",
         json={
@@ -95,8 +83,8 @@ def mock_assets(
         },
     )
     aioclient_mock.get(
-        assets + "/api/account/v2/accounts/synthetic-account/paired-appliances",
-        json={"appliances": [metadata(f"synthetic-{i + 1}") for i in range(count)]},
+        api + "/api/homeappliances",
+        json={"data": {"homeappliances": [metadata(f"synthetic-{i + 1}") for i in range(count)]}},
     )
     for i in range(count):
         ha_id = f"synthetic-{i + 1}"
@@ -107,123 +95,68 @@ def mock_assets(
         aioclient_mock.get(assets + f"/api/iddf/v1/iddf/{ha_id}", content=archive(ha_id))
 
 
-async def start_login(hass: HomeAssistant, region: str = "EU") -> dict:
-    """Exercise the normal menu, region selection and HA OAuth implementation picker."""
-    hass.config.components.add("my")
-    implementation = auth.ProfileOAuthImplementation(hass, "synthetic-owner", "synthetic-client")
-    async_register_implementation(hass, DOMAIN, implementation)
+@pytest.fixture(autouse=True)
+def device_flow_setup(aioclient_mock: AiohttpClientMocker, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use a synthetic identity even when a private build is provisioned."""
+    monkeypatch.setattr(auth, "PROJECT_CLIENT_ID", "synthetic-client")
+    aioclient_mock.post(
+        cloud.REGIONS["EU"][0] + "/security/oauth/device_authorization",
+        json={
+            "device_code": "synthetic-device-code",
+            "user_code": "TEST-CODE",
+            "verification_uri": "https://api.home-connect.com/security/oauth/device_verify",
+            "expires_in": 600,
+            "interval": 0.001,
+        },
+    )
+
+
+async def start_login(hass: HomeAssistant) -> dict:
+    """Exercise the normal menu, login confirmation and HA Device Flow progress."""
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     assert result["type"] is FlowResultType.MENU
     assert result["menu_options"][0] == "login"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "login"}
     )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"region": region})
-    if result["type"] is FlowResultType.FORM:
-        assert result["step_id"] == "pick_implementation"
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"implementation": "synthetic-owner"}
-        )
-    assert result["type"] is FlowResultType.EXTERNAL_STEP
-    assert hass.config_entries.flow._progress[result["flow_id"]].flow_impl is not implementation
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.SHOW_PROGRESS
+    assert result["step_id"] == "device_auth"
     return result
 
 
-async def finish_callback(hass: HomeAssistant, result: dict, **data: str) -> dict:
-    """Deliver a callback as HA's signed-state callback view would, then await progress."""
-    state = _decode_jwt(hass, parse_qs(urlparse(result["url"]).query)["state"][0])
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"state": state, **data}
-    )
-    assert result["type"] is FlowResultType.EXTERNAL_STEP_DONE
-    result = await hass.config_entries.flow.async_configure(result["flow_id"])
-    if result["type"] is FlowResultType.SHOW_PROGRESS:
-        flow = hass.config_entries.flow._progress[result["flow_id"]]
-        await flow._download_task
+async def finish_login(hass: HomeAssistant, result: dict) -> dict:
+    """Wait for owned authorization/download tasks through HA progress transitions."""
+    for _ in range(8):
+        if result["type"] is FlowResultType.SHOW_PROGRESS:
+            flow = hass.config_entries.flow._progress[result["flow_id"]]
+            task = flow._auth_task if result["step_id"] == "device_auth" else flow._download_task
+            await task
+        elif result["type"] is not FlowResultType.SHOW_PROGRESS_DONE:
+            return result
         result = await hass.config_entries.flow.async_configure(result["flow_id"])
-    if result["type"] is FlowResultType.SHOW_PROGRESS_DONE:
-        result = await hass.config_entries.flow.async_configure(result["flow_id"])
-    return result
+    pytest.fail("Progress did not finish")
 
 
-async def test_login_never_prompts_users_for_developer_registration(hass: HomeAssistant) -> None:
+async def test_login_never_prompts_users_for_developer_registration(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Missing project authorization is stated honestly, without fake/default credentials."""
+    monkeypatch.setattr(auth, "PROJECT_CLIENT_ID", "")
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "login"}
     )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"region": "EU"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["step_id"] == "login"
     assert result["errors"] == {"base": "native_login_unavailable"}
-    assert {str(key) for key in result["data_schema"].schema} == {"region"}
-
-
-@pytest.mark.parametrize("region", list(cloud.REGIONS))
-async def test_regional_native_auth_and_profiles(
-    hass: HomeAssistant,
-    aioclient_mock: AiohttpClientMocker,
-    caplog: pytest.LogCaptureFixture,
-    region: str,
-) -> None:
-    """PKCE, token exchange, enumeration, keys and real XML parsing run in each region."""
-    mock_assets(aioclient_mock, region)
-    caplog.set_level(logging.DEBUG)
-    external = await start_login(hass, region)
-    params = parse_qs(urlparse(external["url"]).query)
-    assert external["url"].startswith(cloud.REGIONS[region][0] + "/security/oauth/authorize?")
-    assert params["code_challenge_method"] == ["S256"]
-    assert params["redirect_uri"] == ["https://my.home-assistant.io/redirect/oauth"]
-    flow = hass.config_entries.flow._progress[external["flow_id"]]
-    verifier = flow.flow_impl.code_verifier
-    result = await finish_callback(hass, external, code="synthetic-code")
-    assert result["step_id"] == "cloud_devices"
-    assert flow.flow_impl is None
-    assert flow.external_data is None
-    assert flow.appliances["synthetic-1"]["info"]["key"] == KEY
-    assert flow.appliances["synthetic-1"]["device_description"] == DESCRIPTION
-    request = aioclient_mock.mock_calls[0]
-    assert request[2]["code_verifier"] == verifier
-    assert request[2]["code"] == "synthetic-code"
-    assert "client_secret" not in request[2]
-    assert TOKEN not in caplog.text
-    assert KEY not in caplog.text
-    assert "synthetic-code" not in caplog.text
-    hass.config_entries.flow.async_abort(result["flow_id"])
-    assert not flow.appliances
-
-
-@pytest.mark.parametrize(
-    ("error", "reason"),
-    [
-        ("access_denied", "auth_cancelled"),
-        ("secret-error-text", "invalid_auth"),
-        ("invalid_scope", "permission_denied"),
-        ("unauthorized_client", "native_login_unavailable"),
-        ("temporarily_unavailable", "provider_unavailable"),
-    ],
-)
-async def test_auth_cancellation(hass: HomeAssistant, error: str, reason: str) -> None:
-    """Provider errors are categorized without echoing user-controlled text."""
-    result = await finish_callback(hass, await start_login(hass), error=error)
-    assert result["reason"] == reason
-    assert error not in str(result)
-
-
-async def test_wrong_callback_state(hass: HomeAssistant) -> None:
-    """A callback for another flow is refused before token exchange."""
-    result = await start_login(hass)
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"code": "synthetic", "state": {"flow_id": "other"}}
-    )
-    assert result["type"] is FlowResultType.EXTERNAL_STEP_DONE
-    result = await hass.config_entries.flow.async_configure(result["flow_id"])
-    assert result["reason"] == "invalid_auth"
+    assert {str(key) for key in result["data_schema"].schema} == set()
 
 
 @pytest.mark.parametrize(
     ("status", "reason"),
     [
-        (400, "invalid_auth"),
+        (400, "invalid_response"),
         (401, "invalid_auth"),
         (403, "permission_denied"),
         (429, "rate_limited"),
@@ -244,26 +177,10 @@ async def test_auth_errors_are_redacted(
         status=status,
         text="synthetic-password-and-token-must-not-leak",
     )
-    result = await finish_callback(hass, await start_login(hass), code="synthetic-secret-code")
+    result = await finish_login(hass, await start_login(hass))
     assert result["reason"] == reason
     assert "synthetic-secret-code" not in caplog.text
     assert "synthetic-password-and-token" not in caplog.text
-
-
-async def test_expired_login_and_replay(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Authorization lifetime is bounded and an exchanged code cannot be replayed."""
-    result = await start_login(hass)
-    flow = hass.config_entries.flow._progress[result["flow_id"]]
-    impl = flow.flow_impl
-    impl.started -= auth.AUTH_LIFETIME + 1
-    result = await finish_callback(hass, result, code="expired")
-    assert result["reason"] == "auth_expired"
-    impl.started = auth.time.monotonic()
-    impl._used = True
-    with pytest.raises(cloud.CloudError, match="auth_expired"):
-        await impl.async_resolve_external_data({})
 
 
 @pytest.mark.parametrize("body", [b"not json", b"[]", b"{}", b'{"access_token":12}'])
@@ -274,15 +191,8 @@ async def test_malformed_token_response(
 ) -> None:
     """Incomplete token objects are not accepted as an authenticated account."""
     aioclient_mock.post(cloud.REGIONS["EU"][0] + "/security/oauth/token", content=body)
-    result = await finish_callback(hass, await start_login(hass), code="synthetic-code")
+    result = await finish_login(hass, await start_login(hass))
     assert result["reason"] == "invalid_response"
-
-
-@pytest.mark.parametrize("value", ["bad", "a.e30=.c", "a.bm90LWpzb24=.c", TOKEN + "\n"])
-def test_invalid_access_token_subject(value: str) -> None:
-    """Malformed routing hints never become appliance asset URLs."""
-    with pytest.raises(cloud.CloudError, match="invalid_response"):
-        cloud.account_subject(value)
 
 
 @pytest.mark.parametrize(
@@ -295,8 +205,8 @@ async def test_invalid_enumeration(
 ) -> None:
     """Reject malformed and duplicate appliance identities rather than guessing matches."""
     aioclient_mock.get(
-        cloud.REGIONS["EU"][1] + "/api/account/v2/accounts/synthetic-account/paired-appliances",
-        json=body,
+        cloud.REGIONS["EU"][0] + "/api/homeappliances",
+        json={"data": {"homeappliances": body.get("appliances", {})}},
     )
     client = cloud.ProfileClient(async_get_clientsession(hass), "EU", TOKEN)
     with pytest.raises(cloud.CloudError):
@@ -372,7 +282,7 @@ async def test_multiple_appliance_setup_and_runtime_offline(
         config_flow, "HomeAppliance", MockAppliance({"deviceID": "synthetic-local"})
     )
     monkeypatch.setattr(config_flow, "_cached_appliance_host", lambda _hass, _id: "192.0.2.1")
-    result = await finish_callback(hass, await start_login(hass), code="synthetic-code")
+    result = await finish_login(hass, await start_login(hass))
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"appliances": ["synthetic-1", "synthetic-2"]}
     )
@@ -409,10 +319,9 @@ async def test_cancel_profile_download(
 
     monkeypatch.setattr(cloud.ProfileClient, "appliances", stalled)
     result = await start_login(hass)
-    state = _decode_jwt(hass, parse_qs(urlparse(result["url"]).query)["state"][0])
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"state": state, "code": "synthetic"}
-    )
+    flow = hass.config_entries.flow._progress[result["flow_id"]]
+    await flow._auth_task
+    result = await hass.config_entries.flow.async_configure(result["flow_id"])
     result = await hass.config_entries.flow.async_configure(result["flow_id"])
     flow = hass.config_entries.flow._progress[result["flow_id"]]
     await started.wait()
@@ -420,7 +329,8 @@ async def test_cancel_profile_download(
     hass.config_entries.flow.async_abort(result["flow_id"])
     await hass.async_block_till_done()
     assert task.cancelled()
-    assert flow.flow_impl is None
+    assert flow._authorization is None
+    assert flow._access_token == ""
     assert not flow.appliances
     assert not hass.config_entries.async_entries(DOMAIN)
 
@@ -456,40 +366,6 @@ async def test_local_runtime_does_not_consult_cloud(
     assert aioclient_mock.call_count == 0
 
 
-@pytest.mark.usefixtures("socket_enabled")
-async def test_real_ha_callback_view_validates_signed_state(
-    hass: HomeAssistant,
-    hass_client_no_auth: object,
-) -> None:
-    """Use HA's actual HTTP callback view, including rejection of tampered state."""
-    external = await start_login(hass)
-    client = await hass_client_no_auth()
-    state = parse_qs(urlparse(external["url"]).query)["state"][0]
-    response = await client.get(
-        "/auth/external/callback", params={"state": "tampered", "code": "test"}
-    )
-    assert response.status == 400
-    response = await client.get(
-        "/auth/external/callback", params={"state": state, "error": "access_denied"}
-    )
-    assert response.status == 200
-    result = await hass.config_entries.flow.async_configure(external["flow_id"])
-    assert result["reason"] == "auth_cancelled"
-
-
-async def test_concurrent_signins_do_not_share_pkce(hass: HomeAssistant) -> None:
-    """Each flow owns a distinct verifier and state, even with one registered client."""
-    first = await start_login(hass)
-    second = await start_login(hass)
-    one = hass.config_entries.flow._progress[first["flow_id"]]
-    two = hass.config_entries.flow._progress[second["flow_id"]]
-    assert one.flow_impl.code_verifier != two.flow_impl.code_verifier
-    assert first["url"] != second["url"]
-    hass.config_entries.flow.async_abort(first["flow_id"])
-    assert two.flow_impl.code_verifier
-    hass.config_entries.flow.async_abort(second["flow_id"])
-
-
 async def test_partial_download_keeps_valid_appliance(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
@@ -500,8 +376,8 @@ async def test_partial_download_keeps_valid_appliance(
         api + "/security/oauth/token", json={"access_token": TOKEN, "expires_in": 3600}
     )
     aioclient_mock.get(
-        assets + "/api/account/v2/accounts/synthetic-account/paired-appliances",
-        json={"appliances": [metadata("unavailable"), metadata()]},
+        api + "/api/homeappliances",
+        json={"data": {"homeappliances": [metadata("unavailable"), metadata()]}},
     )
     aioclient_mock.get(
         assets + "/api/appliance/v2/appliances/unavailable/encryption-information", status=503
@@ -511,7 +387,7 @@ async def test_partial_download_keeps_valid_appliance(
         json={"tls": {"key": KEY}},
     )
     aioclient_mock.get(assets + "/api/iddf/v1/iddf/synthetic-1", content=archive())
-    result = await finish_callback(hass, await start_login(hass), code="test")
+    result = await finish_login(hass, await start_login(hass))
     flow = hass.config_entries.flow._progress[result["flow_id"]]
     assert set(flow.appliances) == {"synthetic-1"}
     assert result["description_placeholders"]["failed"] == "1"
@@ -529,10 +405,10 @@ async def test_existing_entries_are_domain_scoped_during_cloud_enumeration(
     )
     original.add_to_hass(hass)
     mock_assets(aioclient_mock, count=2)
-    result = await finish_callback(hass, await start_login(hass), code="test")
+    result = await finish_login(hass, await start_login(hass))
     flow = hass.config_entries.flow._progress[result["flow_id"]]
     assert set(flow.appliances) == {"synthetic-2"}
-    assert aioclient_mock.call_count == 4
+    assert aioclient_mock.call_count == 5
     assert original.data == {"keep": True}
     hass.config_entries.flow.async_abort(result["flow_id"])
 
@@ -553,7 +429,7 @@ async def test_offline_appliance_can_be_deferred_without_losing_batch(
     appliance = MockAppliance({"deviceID": "synthetic-local"})
     appliance._connect.side_effect = [OSError, None]
     monkeypatch.setattr(config_flow, "HomeAppliance", appliance)
-    result = await finish_callback(hass, await start_login(hass), code="test")
+    result = await finish_login(hass, await start_login(hass))
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"appliances": ["synthetic-1", "synthetic-2"]}
     )
@@ -587,35 +463,6 @@ def test_native_storage_rolls_back_partial_pair(
     assert not (tmp_path / "owned").exists()
 
 
-@pytest.mark.usefixtures("socket_enabled")
-async def test_successful_ha_http_callback(
-    hass: HomeAssistant,
-    hass_client_no_auth: object,
-    aioclient_mock: AiohttpClientMocker,
-) -> None:
-    """The actual unauthenticated HA callback routes a signed code into this flow."""
-    mock_assets(aioclient_mock)
-    external = await start_login(hass)
-    client = await hass_client_no_auth()
-    state = parse_qs(urlparse(external["url"]).query)["state"][0]
-    response = await client.get("/auth/external/callback", params={"state": state, "code": "test"})
-    assert response.status == 200
-    flow = hass.config_entries.flow._progress[external["flow_id"]]
-    if flow._download_task:
-        await flow._download_task
-    await hass.async_block_till_done()
-    result = flow.cur_step
-    for _ in range(5):
-        if result["type"] is FlowResultType.FORM:
-            break
-        if flow._download_task:
-            await flow._download_task
-        result = await hass.config_entries.flow.async_configure(external["flow_id"])
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "cloud_devices"
-    hass.config_entries.flow.async_abort(external["flow_id"])
-
-
 async def test_native_reauth_preserves_entry_and_profile_references(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
@@ -632,19 +479,12 @@ async def test_native_reauth_preserves_entry_and_profile_references(
     monkeypatch.setattr(
         config_flow, "HomeAppliance", MockAppliance({"deviceID": "synthetic-local"})
     )
-    hass.config.components.add("my")
-    async_register_implementation(
-        hass, DOMAIN, auth.ProfileOAuthImplementation(hass, "owner", "synthetic-client")
-    )
     result = await entry.start_reauth_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "login"}
     )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"region": "EU"})
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"implementation": "owner"}
-    )
-    result = await finish_callback(hass, result, code="test")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await finish_login(hass, result)
     assert result["reason"] == "reauth_successful"
     assert entry.unique_id == "synthetic-1"
     assert entry.data[CONF_PSK] == KEY
@@ -666,7 +506,7 @@ async def test_cloud_download_budget_expires(
         return ({}, b"")
 
     monkeypatch.setattr(cloud.ProfileClient, "profile", stalled)
-    result = await finish_callback(hass, await start_login(hass), code="test")
+    result = await finish_login(hass, await start_login(hass))
     assert result["reason"] == "cloud_timeout"
 
 
@@ -723,7 +563,7 @@ async def test_competing_entry_preserved_and_unreferenced_files_removed(
 
     appliance._connect.side_effect = connect
     monkeypatch.setattr(config_flow, "HomeAppliance", appliance)
-    result = await finish_callback(hass, await start_login(hass), code="test")
+    result = await finish_login(hass, await start_login(hass))
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"appliances": ["synthetic-1", "synthetic-2"]}
     )

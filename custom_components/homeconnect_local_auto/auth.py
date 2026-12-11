@@ -1,105 +1,163 @@
-"""Native HA OAuth callbacks for independently authorized project clients."""
+"""Transient, secretless Home Connect Device Flow authorization."""
 
 from __future__ import annotations
 
+import asyncio
 import math
 import time
 from typing import TYPE_CHECKING
-
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.config_entry_oauth2_flow import LocalOAuth2ImplementationWithPkce
+from urllib.parse import urlsplit
 
 from .cloud import REGIONS, CloudError, request_json
 
-if TYPE_CHECKING:
-    from homeassistant.core import HomeAssistant
+try:
+    # Private development builds only, until provider distribution approval.
+    from ._project_client import PROJECT_CLIENT_ID
+except ImportError:
+    PROJECT_CLIENT_ID = ""
 
-# These read scopes require provider approval for the project's own client.
-# No mobile-app client ID or secret is embedded or borrowed.
-PROFILE_SCOPES = "IdentifyAppliance ReadAccount ReadOrigApi"
+if TYPE_CHECKING:
+    from aiohttp import ClientSession
+
+PROFILE_SCOPES = "IdentifyAppliance Monitor"
 AUTH_LIFETIME = 600
 
 
-class ProfileOAuthImplementation(LocalOAuth2ImplementationWithPkce):
-    """Use HA's signed state/callback and PKCE, with bounded redacted token exchange."""
+def _positive_number(value: object) -> bool:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value) and value > 0
+    except OverflowError:
+        return False
 
-    def __init__(  # noqa: PLR0913
-        self,
-        hass: HomeAssistant,
-        domain: str,
-        client_id: str,
-        client_secret: str = "",
-        *,
-        region: str = "EU",
-        name: str = "HomeConnect-Local-Auto",
-    ) -> None:
-        api_base = REGIONS[region][0]
-        super().__init__(
-            hass,
-            domain,
-            client_id,
-            f"{api_base}/security/oauth/authorize",
-            f"{api_base}/security/oauth/token",
-            client_secret=client_secret,
+
+def _verification_uri(value: object) -> bool:
+    if not isinstance(value, str) or not value or len(value) > 4096:
+        return False
+    try:
+        parsed = urlsplit(value)
+        return (
+            parsed.scheme == "https"
+            and bool(parsed.hostname)
+            and not parsed.username
+            and not parsed.password
+            and not any(char.isspace() or char in "[]()<>\\" for char in value)
         )
-        self._name = name
-        self.started = time.monotonic()
-        self._used = False
-        self._redirect: str | None = None
+    except ValueError:
+        return False
 
-    @property
-    def name(self) -> str:
-        return self._name
 
-    @property
-    def extra_authorize_data(self) -> dict:
-        return {**super().extra_authorize_data, "scope": PROFILE_SCOPES, "prompt": "login"}
+class DeviceAuthorization:
+    """One flow owns the device code; no token, account claim or refresh state is stored."""
 
-    async def async_generate_authorize_url(self, flow_id: str) -> str:
-        self._redirect = self.redirect_uri
-        return await super().async_generate_authorize_url(flow_id)
+    def __init__(self, session: ClientSession) -> None:
+        self._session = session
+        self._base = REGIONS["EU"][0]
+        self._device_code = ""
+        self._deadline = 0.0
+        self._interval = 5.0
+        self._polling = False
 
-    async def async_resolve_external_data(self, external_data: dict) -> dict:
-        if self._used or time.monotonic() - self.started > AUTH_LIFETIME:
-            msg = "auth_expired"
-            raise CloudError(msg, "token")
-        state = external_data.get("state", {})
-        if (
-            not self._redirect
-            or not isinstance(state, dict)
-            or state.get("redirect_uri") != self._redirect
-            or not isinstance(external_data.get("code"), str)
-            or not external_data["code"]
-        ):
-            msg = "invalid_auth"
-            raise CloudError(msg, "callback")
-        self._used = True
-        try:
-            return await super().async_resolve_external_data(external_data)
-        finally:
-            self.code_verifier = ""
+    def clear(self) -> None:
+        """Discard transient authorization state on success, failure and cancellation."""
+        self._device_code = ""
 
-    async def _token_request(self, data: dict) -> dict:
-        data = {**data, "client_id": self.client_id}
-        if self.client_secret:
-            data["client_secret"] = self.client_secret
-        token = await request_json(
-            async_get_clientsession(self.hass),
+    async def start(self) -> dict[str, str]:
+        """Request a device code without inherited bearer or client-secret authentication."""
+        started = time.monotonic()
+        result = await request_json(
+            self._session,
             "POST",
-            self.token_url,
-            operation="token",
-            data=data,
+            self._base + "/security/oauth/device_authorization",
+            operation="authorization",
+            oauth=True,
+            headers={"Accept": "application/json"},
+            data={"client_id": PROJECT_CLIENT_ID, "scope": PROFILE_SCOPES},
         )
+        interval = result.get("interval", 5)
         if (
-            not isinstance(token.get("access_token"), str)
-            or not token["access_token"]
-            or not isinstance(token.get("expires_in"), (int, float))
-            or isinstance(token["expires_in"], bool)
-            or not math.isfinite(token["expires_in"])
-            or token["expires_in"] <= 0
-            or str(token.get("token_type", "Bearer")).lower() != "bearer"
+            not isinstance(result.get("device_code"), str)
+            or not 1 <= len(result["device_code"]) <= 4096
+            or not isinstance(result.get("user_code"), str)
+            or not 1 <= len(result["user_code"]) <= 128
+            or not _verification_uri(result.get("verification_uri"))
+            or not _positive_number(result.get("expires_in"))
+            or not _positive_number(interval)
+            or (
+                "verification_uri_complete" in result
+                and not _verification_uri(result["verification_uri_complete"])
+            )
         ):
             msg = "invalid_response"
+            raise CloudError(msg, "authorization")
+        self._device_code = result["device_code"]
+        self._deadline = started + min(result["expires_in"], AUTH_LIFETIME)
+        self._interval = interval
+        return {
+            "verification_uri": result["verification_uri"],
+            "user_code": result["user_code"],
+        }
+
+    async def poll(self) -> str:
+        """Poll at provider intervals, backing off on slow_down and connection timeout."""
+        if self._polling:
+            msg = "auth_expired"
             raise CloudError(msg, "token")
-        # Refresh tokens, ID tokens and account data are unnecessary for local operation.
-        return {"access_token": token["access_token"], "expires_in": token["expires_in"]}
+        if not self._device_code or self._deadline <= time.monotonic():
+            self.clear()
+            msg = "auth_expired"
+            raise CloudError(msg, "token")
+        self._polling = True
+        try:
+            async with asyncio.timeout(max(0, self._deadline - time.monotonic())):
+                while True:
+                    await asyncio.sleep(self._interval)
+                    if time.monotonic() >= self._deadline:
+                        msg = "auth_expired"
+                        raise CloudError(msg, "token")
+                    try:
+                        token = await request_json(
+                            self._session,
+                            "POST",
+                            self._base + "/security/oauth/token",
+                            operation="token",
+                            oauth=True,
+                            headers={"Accept": "application/json"},
+                            data={
+                                "grant_type": "device_code",
+                                "device_code": self._device_code,
+                                "client_id": PROJECT_CLIENT_ID,
+                            },
+                        )
+                    except CloudError as error:
+                        if error.reason == "authorization_pending":
+                            continue
+                        if error.reason == "slow_down":
+                            self._interval += 5
+                            continue
+                        if error.reason == "cloud_timeout":
+                            self._interval *= 2
+                            continue
+                        raise
+                    if (
+                        not isinstance(token.get("access_token"), str)
+                        or not token["access_token"]
+                        or not _positive_number(token.get("expires_in"))
+                        or str(token.get("token_type", "Bearer")).lower() != "bearer"
+                        or (
+                            "scope" in token
+                            and (
+                                not isinstance(token["scope"], str)
+                                or not set(PROFILE_SCOPES.split()) <= set(token["scope"].split())
+                            )
+                        )
+                    ):
+                        msg = "invalid_response"
+                        raise CloudError(msg, "token")
+                    return token["access_token"]
+        except TimeoutError:
+            msg = "auth_expired"
+            raise CloudError(msg, "token") from None
+        finally:
+            self.clear()

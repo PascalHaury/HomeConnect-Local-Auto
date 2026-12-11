@@ -3,25 +3,21 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
-from homeassistant.config_entries import SOURCE_IMPORT
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigFlow
 from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.config_entry_oauth2_flow import (
-    AbstractOAuth2FlowHandler,
-    async_get_implementations,
-)
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
 
-from .auth import AUTH_LIFETIME, ProfileOAuthImplementation
-from .cloud import REGIONS, CloudError, ProfileClient
+from . import auth
+from .auth import AUTH_LIFETIME, DeviceAuthorization
+from .cloud import CloudError, ProfileClient
 from .const import CONF_APPLIANCE_INFO, CONF_DESCRIPTION_FILENAME, CONF_FEATURE_FILENAME, DOMAIN
 from .profiles import native_profile
 from .storage import remove_native_profile, write_native_profile
@@ -33,19 +29,22 @@ if TYPE_CHECKING:
 
     from .profiles import ProfileData
 
-_LOGGER = logging.getLogger(__name__)
 DOWNLOAD_BUDGET = 120
 MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024
 
 
-class NativeOnboarding(AbstractOAuth2FlowHandler):
-    """Use HA's OAuth callback; ordinary users supply only region and provider login."""
+class NativeOnboarding(ConfigFlow):
+    """Use HA progress steps and normal provider account login."""
 
     DOMAIN = DOMAIN
 
     def __init__(self) -> None:
         super().__init__()
         self._region = "EU"
+        self._authorization: DeviceAuthorization | None = None
+        self._auth_task: asyncio.Task | None = None
+        self._login_display: dict[str, str] = {}
+        self._access_token = ""
         self._native = False
         self._closed = False
         self._expiry_cancel: Callable[[], None] | None = None
@@ -58,10 +57,6 @@ class NativeOnboarding(AbstractOAuth2FlowHandler):
         self._discovered_id: str | None = None
         self._discovered_host: str | None = None
 
-    @property
-    def logger(self) -> logging.Logger:
-        return _LOGGER
-
     @callback
     def async_remove(self) -> None:
         """Cancel flow-owned work and discard profiles/secrets on completion or cancellation."""
@@ -69,6 +64,9 @@ class NativeOnboarding(AbstractOAuth2FlowHandler):
         if self._download_task is not None and not self._download_task.done():
             self._download_task.cancel()
         self._download_task = None
+        if self._auth_task is not None and not self._auth_task.done():
+            self._auth_task.cancel()
+        self._auth_task = None
         if self._expiry_cancel:
             self._expiry_cancel()
             self._expiry_cancel = None
@@ -80,27 +78,32 @@ class NativeOnboarding(AbstractOAuth2FlowHandler):
 
     @callback
     def _drop_auth(self) -> None:
-        self.external_data = None
-        if isinstance(self.flow_impl, ProfileOAuthImplementation):
-            self.flow_impl.code_verifier = ""
-            self.flow_impl.client_secret = ""
-        self.flow_impl = None
+        if self._authorization:
+            self._authorization.clear()
+        self._authorization = None
+        self._access_token = ""
+        self._login_display = {}
 
     async def async_step_login(self, user_input: dict | None = None) -> ConfigFlowResult:
-        """Choose a region without asking end users for developer credentials."""
+        """Start the EU workflow verified by the project's private production PoC."""
         errors = {}
         if user_input is not None:
-            self._region = user_input["region"]
-            if not await async_get_implementations(self.hass, DOMAIN):
-                # Do not let HA turn missing owner provisioning into an end-user
-                # developer-registration/client-secret prompt.
+            if not auth.PROJECT_CLIENT_ID:
                 errors["base"] = "native_login_unavailable"
             else:
                 self._native = True
                 self._discovered_id = self.unique_id
                 self._discovered_host = self.data.get(CONF_HOST)
-                if self._expiry_cancel:
-                    self._expiry_cancel()
+                authorization = DeviceAuthorization(async_get_clientsession(self.hass))
+                self._authorization = authorization
+                try:
+                    self._login_display = await authorization.start()
+                except CloudError as error:
+                    self._drop_auth()
+                    return self.async_abort(reason=error.reason)
+                if self._closed:
+                    self._drop_auth()
+                    return self.async_abort(reason="auth_cancelled")
 
                 @callback
                 def expire(_now: Any) -> None:
@@ -108,48 +111,42 @@ class NativeOnboarding(AbstractOAuth2FlowHandler):
                         self.hass.config_entries.flow.async_abort(self.flow_id)
 
                 self._expiry_cancel = async_call_later(self.hass, AUTH_LIFETIME, expire)
-                return await self.async_step_pick_implementation()
+                return await self.async_step_device_auth()
         return self.async_show_form(
             step_id="login",
-            data_schema=vol.Schema({vol.Required("region", default=self._region): vol.In(REGIONS)}),
+            data_schema=vol.Schema({}),
             errors=errors,
         )
 
-    async def async_step_auth(self, user_input: dict | None = None) -> ConfigFlowResult:
-        """Clone credentials per flow: concurrent sign-ins never share PKCE state."""
-        if user_input is None:
-            selected = self.flow_impl
-            if not isinstance(selected, ProfileOAuthImplementation):
-                return self.async_abort(reason="native_login_unavailable")
-            self.flow_impl = ProfileOAuthImplementation(
-                self.hass,
-                selected.domain,
-                selected.client_id,
-                selected.client_secret,
-                region=self._region,
-                name=selected.name,
+    async def _poll_authorization(self) -> None:
+        try:
+            self._access_token = await self._authorization.poll()
+        except CloudError as error:
+            self._last_cloud_error = error.reason
+        finally:
+            if self._authorization:
+                self._authorization.clear()
+            self._authorization = None
+
+    async def async_step_device_auth(self, user_input: dict | None = None) -> ConfigFlowResult:
+        """Display provider URL and code while an owned task polls automatically."""
+        if self._auth_task is None:
+            self._auth_task = self.hass.async_create_task(
+                self._poll_authorization(), f"{DOMAIN} device authorization"
             )
-        elif (
-            not isinstance(user_input.get("state"), dict)
-            or user_input["state"].get("flow_id") != self.flow_id
-        ):
-            return self.async_external_step_done(next_step_id="invalid_callback")
-        return await super().async_step_auth(user_input)
-
-    async def async_step_invalid_callback(self, data: None = None) -> ConfigFlowResult:
-        """Leave HA's external step before reporting a rejected callback."""
-        return self.async_abort(reason="invalid_auth")
-
-    async def async_step_authorize_rejected(self, data: None = None) -> ConfigFlowResult:
-        """Do not reflect provider-controlled error descriptions or codes."""
-        reasons = {
-            "access_denied": "auth_cancelled",
-            "invalid_scope": "permission_denied",
-            "unauthorized_client": "native_login_unavailable",
-            "server_error": "provider_unavailable",
-            "temporarily_unavailable": "provider_unavailable",
-        }
-        return self.async_abort(reason=reasons.get(self.external_data.get("error"), "invalid_auth"))
+        if not self._auth_task.done():
+            return self.async_show_progress(
+                step_id="device_auth",
+                progress_action="authorize_device",
+                description_placeholders=self._login_display,
+                progress_task=self._auth_task,
+            )
+        self._auth_task.result()
+        self._login_display = {}
+        if self._last_cloud_error:
+            self._native_abort_reason = self._last_cloud_error
+            return self.async_show_progress_done(next_step_id="native_error")
+        return self.async_show_progress_done(next_step_id="creation")
 
     async def _download_profiles(self) -> dict[str, ProfileData]:
         profiles = {}
@@ -157,12 +154,10 @@ class NativeOnboarding(AbstractOAuth2FlowHandler):
         client = None
         try:
             async with asyncio.timeout(DOWNLOAD_BUDGET):
-                token = await self.flow_impl.async_resolve_external_data(self.external_data)
-                self.external_data = None
                 client = ProfileClient(
-                    async_get_clientsession(self.hass), self._region, token["access_token"]
+                    async_get_clientsession(self.hass), self._region, self._access_token
                 )
-                token.clear()
+                self._access_token = ""
                 appliances = await client.appliances()
                 for metadata in appliances:
                     ha_id = metadata["haId"]
