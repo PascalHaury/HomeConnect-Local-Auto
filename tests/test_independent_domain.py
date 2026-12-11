@@ -55,6 +55,13 @@ ORIGINAL_DOMAIN = "homeconnect_ws"
 COMPONENTS = Path(__file__).resolve().parents[1] / "custom_components"
 
 
+def test_manifest_key_order() -> None:
+    """Follow Hassfest's domain/name-first, alphabetical manifest convention."""
+    manifest = json.loads((COMPONENTS / DOMAIN / "manifest.json").read_text(encoding="utf-8"))
+    assert list(manifest) == ["domain", "name", *sorted(manifest.keys() - {"domain", "name"})]
+    assert manifest["categories"] == ["appliances_cleaning"]
+
+
 def test_installation_identity_and_shared_requirement() -> None:
     """HACS installs one matching directory; requirements match the reviewed original."""
     package = COMPONENTS / DOMAIN
