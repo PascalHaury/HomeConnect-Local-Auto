@@ -7,14 +7,14 @@ HomeConnect-Local-Auto connects Home Connect appliances from Bosch, Siemens and 
 1. In HACS, add `https://github.com/PascalHaury/HomeConnect-Local-Auto` as a custom repository in the **Integration** category. Download an owner-approved release and restart Home Assistant. See the [HACS custom repository documentation](https://hacs.xyz/docs/faq/custom_repositories/).
 2. Pair your appliances with your Home Connect account. Use the [Home Connect Profile Downloader](https://github.com/bruestel/homeconnect-profile-downloader) to export profiles in openHAB ZIP format. The ZIP contains local communication keys. Store it privately.
 3. In **Settings → Devices & services**, add **HomeConnect-Local-Auto** and upload the private ZIP. Choose an appliance and enter its hostname or IP address if asked. Repeat for further appliances.
-4. After setup, monitoring and control use only the local appliance connection.
+4. After setup, monitoring and control use only the local appliance connection. To change the address, open the entry options menu and select **Reconfigure**.
 
 ## Existing installations
 
-The integration retains the `homeconnect_ws` domain and directory. Install one repository's implementation at a time. Repository replacement and existing-entry compatibility are separate. A tested HACS replacement procedure is still pending. Keep a full Home Assistant backup and preserve your existing entries while evaluating the development build on a separate test instance.
+The integration retains the `homeconnect_ws` domain and directory and reads both inherited config-entry versions. The [migration and rollback guide](docs/migration.md) covers backups, classic HACS repository replacement and the known Marketplace ownership limitation. Validate repository replacement on a test instance first.
 
 ## Report issues
 
 Open a report in this project's [issue tracker](https://github.com/PascalHaury/HomeConnect-Local-Auto/issues). Give the Home Assistant and integration versions, appliance type, failure symptoms and reproduction steps. Review any logs or diagnostics for credentials, identifiers and network details before sharing. Keep profile ZIPs, communication keys and account details private.
 
-See [ROADMAP.md](ROADMAP.md) for verified progress and pending tests and [CHANGELOG.md](CHANGELOG.md) for changes and versioning.
+See the [roadmap](ROADMAP.md), [changelog](CHANGELOG.md) and [physical validation plan](docs/hardware-validation.md).
