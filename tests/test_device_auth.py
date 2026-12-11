@@ -168,8 +168,8 @@ async def test_polling_intervals_pending_slowdown_and_timeout(
     [
         ("access_denied", "auth_cancelled"),
         ("expired_token", "auth_expired"),
-        ("invalid_client", "native_login_unavailable"),
-        ("unauthorized_client", "native_login_unavailable"),
+        ("invalid_client", "client_rejected"),
+        ("unauthorized_client", "client_rejected"),
         ("invalid_scope", "permission_denied"),
         ("unknown-private-error", "invalid_auth"),
         ({"unexpected": "value"}, "invalid_auth"),

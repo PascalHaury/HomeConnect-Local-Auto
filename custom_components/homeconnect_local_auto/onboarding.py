@@ -15,7 +15,6 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
 
-from . import auth
 from .auth import AUTH_LIFETIME, DeviceAuthorization
 from .cloud import CloudError, ProfileClient
 from .const import CONF_APPLIANCE_INFO, CONF_DESCRIPTION_FILENAME, CONF_FEATURE_FILENAME, DOMAIN
@@ -86,36 +85,31 @@ class NativeOnboarding(ConfigFlow):
 
     async def async_step_login(self, user_input: dict | None = None) -> ConfigFlowResult:
         """Start the EU workflow verified by the project's private production PoC."""
-        errors = {}
         if user_input is not None:
-            if not auth.PROJECT_CLIENT_ID:
-                errors["base"] = "native_login_unavailable"
-            else:
-                self._native = True
-                self._discovered_id = self.unique_id
-                self._discovered_host = self.data.get(CONF_HOST)
-                authorization = DeviceAuthorization(async_get_clientsession(self.hass))
-                self._authorization = authorization
-                try:
-                    self._login_display = await authorization.start()
-                except CloudError as error:
-                    self._drop_auth()
-                    return self.async_abort(reason=error.reason)
-                if self._closed:
-                    self._drop_auth()
-                    return self.async_abort(reason="auth_cancelled")
+            self._native = True
+            self._discovered_id = self.unique_id
+            self._discovered_host = self.data.get(CONF_HOST)
+            authorization = DeviceAuthorization(async_get_clientsession(self.hass))
+            self._authorization = authorization
+            try:
+                self._login_display = await authorization.start()
+            except CloudError as error:
+                self._drop_auth()
+                return self.async_abort(reason=error.reason)
+            if self._closed:
+                self._drop_auth()
+                return self.async_abort(reason="auth_cancelled")
 
-                @callback
-                def expire(_now: Any) -> None:
-                    if not self._closed:
-                        self.hass.config_entries.flow.async_abort(self.flow_id)
+            @callback
+            def expire(_now: Any) -> None:
+                if not self._closed:
+                    self.hass.config_entries.flow.async_abort(self.flow_id)
 
-                self._expiry_cancel = async_call_later(self.hass, AUTH_LIFETIME, expire)
-                return await self.async_step_device_auth()
+            self._expiry_cancel = async_call_later(self.hass, AUTH_LIFETIME, expire)
+            return await self.async_step_device_auth()
         return self.async_show_form(
             step_id="login",
             data_schema=vol.Schema({}),
-            errors=errors,
         )
 
     async def _poll_authorization(self) -> None:

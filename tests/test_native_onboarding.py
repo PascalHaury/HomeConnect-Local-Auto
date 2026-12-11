@@ -97,7 +97,7 @@ def mock_assets(
 
 @pytest.fixture(autouse=True)
 def device_flow_setup(aioclient_mock: AiohttpClientMocker, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Use a synthetic identity even when a private build is provisioned."""
+    """Use a synthetic identity for every mocked provider request."""
     monkeypatch.setattr(auth, "PROJECT_CLIENT_ID", "synthetic-client")
     aioclient_mock.post(
         cloud.REGIONS["EU"][0] + "/security/oauth/device_authorization",
@@ -138,19 +138,19 @@ async def finish_login(hass: HomeAssistant, result: dict) -> dict:
     pytest.fail("Progress did not finish")
 
 
-async def test_login_never_prompts_users_for_developer_registration(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Missing project authorization is stated honestly, without fake/default credentials."""
-    monkeypatch.setattr(auth, "PROJECT_CLIENT_ID", "")
+async def test_login_needs_no_client_configuration(hass: HomeAssistant) -> None:
+    """The installed integration starts Device Flow without any credential configuration."""
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "login"}
     )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["step_id"] == "login"
-    assert result["errors"] == {"base": "native_login_unavailable"}
-    assert {str(key) for key in result["data_schema"].schema} == set()
+    assert not result["data_schema"].schema
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.SHOW_PROGRESS
+    assert result["step_id"] == "device_auth"
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
 
 
 @pytest.mark.parametrize(

@@ -9,12 +9,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from .cloud import REGIONS, CloudError, request_json
-
-try:
-    # Private development builds only, until provider distribution approval.
-    from ._project_client import PROJECT_CLIENT_ID
-except ImportError:
-    PROJECT_CLIENT_ID = ""
+from .const import PROJECT_CLIENT_ID
 
 if TYPE_CHECKING:
     from aiohttp import ClientSession

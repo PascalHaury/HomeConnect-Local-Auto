@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import logging
+import re
 import tomllib
 from copy import deepcopy
 from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import yaml
@@ -60,6 +63,57 @@ def test_manifest_key_order() -> None:
     manifest = json.loads((COMPONENTS / DOMAIN / "manifest.json").read_text(encoding="utf-8"))
     assert list(manifest) == ["domain", "name", *sorted(manifest.keys() - {"domain", "name"})]
     assert manifest["categories"] == ["appliances_cleaning"]
+
+
+def test_client_identity_is_self_contained() -> None:
+    """The installed source includes one literal application ID and no private module."""
+    package = COMPONENTS / DOMAIN
+    constants = ast.parse((package / "const.py").read_text(encoding="utf-8"))
+    assignments = [
+        node
+        for node in constants.body
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and node.target.id == "PROJECT_CLIENT_ID"
+    ]
+    assert len(assignments) == 1
+    value = assignments[0].value
+    assert isinstance(value, ast.Constant)
+    assert isinstance(value.value, str)
+    assert len(value.value) > 20
+    authentication = ast.parse((package / "auth.py").read_text(encoding="utf-8"))
+    assert any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "const"
+        and any(alias.name == "PROJECT_CLIENT_ID" for alias in node.names)
+        for node in authentication.body
+    )
+    assert not (package / "_project_client.py").exists()
+    assert not (package / "application_credentials.py").exists()
+    manifest = json.loads((package / "manifest.json").read_text(encoding="utf-8"))
+    assert "application_credentials" not in manifest.get("dependencies", [])
+
+
+@pytest.mark.parametrize(
+    "document",
+    ["README.md", "docs/migration.md", "docs/native-onboarding.md", "docs/development-release.md"],
+)
+def test_repository_installation_redirects(document: str) -> None:
+    """Marketplace and legacy HACS can add a previously unregistered repository."""
+    text = (COMPONENTS.parent / document).read_text(encoding="utf-8")
+    urls = re.findall(
+        r"https://my\.home-assistant\.io/redirect/(?:marketplace|hacs)_repository/\?[^)\s]+", text
+    )
+    paths = set()
+    for url in urls:
+        parts = urlsplit(url)
+        paths.add(parts.path)
+        assert parse_qs(parts.query) == {
+            "owner": ["PascalHaury"],
+            "repository": ["HomeConnect-Local-Auto"],
+            "category": ["integration"],
+        }
+    assert paths == {"/redirect/marketplace_repository/", "/redirect/hacs_repository/"}
 
 
 def test_installation_identity_and_shared_requirement() -> None:

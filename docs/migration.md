@@ -2,12 +2,14 @@
 
 HomeConnect-Local-Auto uses domain `homeconnect_local_auto`, installation directory `custom_components/homeconnect_local_auto/` and profile directory `.storage/homeconnect_local_auto/`. The original Home Connect Local domain `homeconnect_ws`, its installation, config entries and profile files remain owned by the original integration. Do not uninstall it to test this project.
 
+Add the repository through [Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PascalHaury&repository=HomeConnect-Local-Auto&category=integration) or [legacy HACS for older versions](https://my.home-assistant.io/redirect/hacs_repository/?owner=PascalHaury&repository=HomeConnect-Local-Auto&category=integration), install, restart Home Assistant when required, and add the integration. No client configuration is required. Public distribution of the locally prepared build awaits owner-confirmed provider approval.
+
 ## Set up alongside Home Connect Local
 
 1. Use a non-production Home Assistant instance. Back up configuration, registries, private profile exports and recorder data.
 2. Leave the original repository installed in HACS / Marketplace. Add `PascalHaury/HomeConnect-Local-Auto` as an Integration custom repository and select the owner-published development pre-release. Restart Home Assistant. Manual installs copy only `custom_components/homeconnect_local_auto/`.
 3. Disable the original entry for the appliance you will test. Do this before ZIP import: onboarding opens a temporary validation connection. No code in this integration disables another entry.
-4. Add **HomeConnect-Local-Auto** in Devices & services (or follow its discovery suggestion). Native login is the intended primary path, but public availability still requires [Client ID distribution approval](native-onboarding.md). With an owner-provisioned private EU preview, sign in using the displayed provider link and code, select your appliances and let profiles/keys and local matching run automatically. Otherwise, an existing private ZIP can be imported through the explicitly labeled advanced fallback; repeat that fallback for additional appliances.
+4. Add **HomeConnect-Local-Auto** in Devices & services (or follow its discovery suggestion). Native login is the intended primary path, but public availability still requires [Client ID distribution approval](native-onboarding.md). Once installed, sign in using the displayed provider link and code, select your appliances and let profiles/keys and local matching run automatically. An existing private ZIP can optionally be imported through the explicitly labeled advanced fallback; repeat that fallback for additional appliances.
 5. Confirm separate entries, devices and entities. Appliance-local entity unique IDs remain stable within this domain, but Home Assistant's registry platform is different. Entity IDs may receive numeric suffixes. Names, areas, automations and recorder history are not automatically transferred. Review references explicitly.
 6. Exercise reload, disable/enable and local reconnection, with only one active entry per physical appliance. Keep the original entries and files for rollback.
 

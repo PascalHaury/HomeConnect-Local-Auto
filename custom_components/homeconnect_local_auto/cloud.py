@@ -97,8 +97,8 @@ async def request_json(session: ClientSession, method: str, url: str, **kwargs: 
             "access_denied": "auth_cancelled",
             "expired_token": "auth_expired",
             "invalid_scope": "permission_denied",
-            "unauthorized_client": "native_login_unavailable",
-            "invalid_client": "native_login_unavailable",
+            "unauthorized_client": "client_rejected",
+            "invalid_client": "client_rejected",
             "temporarily_unavailable": "provider_unavailable",
             "server_error": "provider_unavailable",
         }

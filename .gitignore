@@ -16,6 +16,5 @@ devcontainer.env
 config/*
 !config/configuration.yaml
 
-# Private provider evidence and client identity (distribution approval pending)
+# Private provider API evidence
 /HomeConnect-Local-Auto PoC.yml
-/custom_components/homeconnect_local_auto/_project_client.py

@@ -7,6 +7,8 @@ from typing import Final
 from homeassistant.const import Platform
 
 DOMAIN: Final = "homeconnect_local_auto"
+# Registered public application identity. Publication requires owner-confirmed provider approval.
+PROJECT_CLIENT_ID: Final = "197A9F1E727945E94E65B691AA5508BE08A5D1A1D87B56E87B5C5371F6E256E0"
 PLATFORMS: Final = [
     Platform.BINARY_SENSOR,
     Platform.SENSOR,

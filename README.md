@@ -11,7 +11,7 @@ HomeConnect-Local-Auto is an independent Home Assistant integration for Bosch, S
 
 The project focuses on reliability, straightforward setup and maintainable software — without additional containers, MQTT bridges or background services.
 
-> **Development preview (`0.1.0-dev.3`):** Secretless Device Flow, appliance enumeration, TLS key retrieval and IDDF retrieval were verified by the owner against Home Connect EU production using this project's own registered client. This build integrates that workflow with automatic polling and multi-appliance setup. **Public Client ID distribution approval is pending:** the identity remains private and public checkouts explicitly report unprovisioned login. Additional user accounts and physical appliance/endurance validation remain release gates. See [Device Flow status](docs/native-onboarding.md).
+> **Development preview (`0.1.0-dev.4`):** Secretless Device Flow, appliance enumeration, TLS key retrieval and IDDF retrieval were verified by the owner against Home Connect EU production using this project's own registered client. This build integrates that workflow with automatic polling and multi-appliance setup. **Public Client ID distribution approval is pending:** the self-contained implementation is prepared locally and must not be published until the owner confirms provider distribution approval. Additional user accounts and physical appliance/endurance validation remain release gates. See [Device Flow status](docs/native-onboarding.md).
 
 ## Features
 
@@ -29,21 +29,27 @@ The project focuses on reliability, straightforward setup and maintainable softw
 
 ### 1. Install the integration
 
-[![Open HomeConnect-Local-Auto in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?repository=HomeConnect-Local-Auto&owner=PascalHaury)
+[![Add HomeConnect-Local-Auto to Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PascalHaury&repository=HomeConnect-Local-Auto&category=integration)
 
-1. Add **HomeConnect-Local-Auto** as a custom repository, using the Integration category if prompted.
+Older Home Assistant versions:
+
+[![Add HomeConnect-Local-Auto to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=PascalHaury&repository=HomeConnect-Local-Auto&category=integration)
+
+1. Open the **Marketplace** button above (or legacy **HACS**) and confirm adding the repository. The link includes the Integration category and works before the repository has been added.
 2. Select a development pre-release from the [release page](https://github.com/PascalHaury/HomeConnect-Local-Auto/releases).
 3. Download the integration and restart Home Assistant.
 
-### 2. Sign in to Home Connect
-
-Pair your appliances with your regular Home Connect account. In an owner-provisioned private preview build, choose **Sign in to Home Connect (EU)** and continue. Open the provider link displayed by Home Assistant, enter the displayed code, confirm the matching code and sign in normally. MFA, CAPTCHA and consent stay on the provider page.
-
-Home Assistant polls automatically while you sign in, then retrieves appliance profiles and local communication keys. No client secret, developer registration, copied redirect URL, external downloader or additional service is required. Only the EU production account workflow is verified. Public checkouts omit the private project Client ID until distribution approval; the owner handles provisioning, never ordinary users.
-
-### 3. Add your appliances
+### 2. Add the integration and sign in
 
 [![Set up HomeConnect-Local-Auto](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=homeconnect_local_auto)
+
+Open **Settings > Devices & services > Add integration**, select **HomeConnect-Local-Auto**, then sign in.
+
+Pair your appliances with your regular Home Connect account. Choose **Sign in to Home Connect (EU)** and continue. Open the provider link displayed by Home Assistant, enter the displayed code, confirm the matching code and sign in normally. MFA, CAPTCHA and consent stay on the provider page.
+
+Home Assistant polls automatically while you sign in, then retrieves appliance profiles and local communication keys. No client secret, developer registration, copied redirect URL, external downloader or additional service is required. Only the EU production account workflow is verified. The installed integration includes its registered public application identifier. No client configuration is required.
+
+### 3. Add your appliances
 
 1. Select one or multiple supported appliances after native profile retrieval.
 2. Let local discovery match their exact appliance IDs to addresses.
