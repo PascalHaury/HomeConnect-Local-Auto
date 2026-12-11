@@ -82,6 +82,10 @@ async def test_zeroconf_init(
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_ZEROCONF}, data=MOCK_ZEROCONF_DATA
     )
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "upload"}
+    )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "upload"
     assert not result["errors"]

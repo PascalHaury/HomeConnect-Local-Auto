@@ -14,6 +14,7 @@ from custom_components.homeconnect_local_auto.const import (
     DOMAIN,
 )
 from homeassistant.const import CONF_DEVICE_ID
+from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from . import MockAppliance
@@ -41,6 +42,11 @@ async def test_reauth_preserves_stored_profile_paths(
     )
     entry.add_to_hass(hass)
     result = await entry.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "upload"}
+    )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], user_input={CONF_FILE: str(uuid4())}
     )

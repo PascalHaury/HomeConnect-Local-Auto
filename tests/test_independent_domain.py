@@ -272,8 +272,8 @@ async def test_discovery_does_not_take_over_original(
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_ZEROCONF}, data=MOCK_ZEROCONF_DATA
     )
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "upload"
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "user"
     hass.config_entries.flow.async_abort(result["flow_id"])
     ours = MockConfigEntry(
         domain=DOMAIN, unique_id=original.unique_id, data={CONF_HOST: "192.0.2.2"}

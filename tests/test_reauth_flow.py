@@ -51,6 +51,11 @@ async def test_reauth(
     mock_config.add_to_hass(hass)
 
     result = await mock_config.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "upload"}
+    )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "upload"
 
@@ -89,6 +94,11 @@ async def test_reauth_appliance_not_in_profile(
     )
     mock_config.add_to_hass(hass)
     result = await mock_config.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "upload"}
+    )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         user_input={
@@ -121,6 +131,11 @@ async def test_reauth_auth_failed_ssl_error(
     appliance._connect.side_effect = AuthenticationError()
 
     result = await mock_config.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "upload"}
+    )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         user_input={
@@ -155,6 +170,11 @@ async def test_reauth_connection_failed_timeout(
     appliance._connect.side_effect = TimeoutError()
 
     result = await mock_config.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "upload"}
+    )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         user_input={
@@ -192,6 +212,11 @@ async def test_reauth_connection_failed_connection_error(
     appliance._connect.side_effect = ConnectionFailedError()
 
     result = await mock_config.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "upload"}
+    )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         user_input={
@@ -224,6 +249,11 @@ async def test_reauth_invalid_config_parser(
     mock_process_profile_file.side_effect = ParserError("Test Error")
 
     result = await mock_config.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "upload"}
+    )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         user_input={
@@ -252,6 +282,11 @@ async def test_reauth_invalid_profile_no_info(
     mock_config.add_to_hass(hass)
 
     result = await mock_config.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "upload"}
+    )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         user_input={
@@ -280,6 +315,11 @@ async def test_reauth_invalid_profile_info(
     mock_config.add_to_hass(hass)
 
     result = await mock_config.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "upload"}
+    )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         user_input={

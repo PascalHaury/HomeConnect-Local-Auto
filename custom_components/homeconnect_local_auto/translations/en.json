@@ -25,12 +25,50 @@
         "data": {
           "host": "Host / IP-Address"
         }
+      },
+      "user": {
+        "title": "Set up HomeConnect-Local-Auto",
+        "description": "Account sign-in is the intended setup method. Native login requires project-level provider approval; it is not publicly operational yet. ZIP import is an advanced fallback.",
+        "menu_options": {
+          "login": "Sign in to Home Connect",
+          "upload": "Advanced: import an existing profile ZIP"
+        }
+      },
+      "login": {
+        "title": "Home Connect account region",
+        "description": "Sign in and authorize in your browser. Never enter your password or developer credentials in this integration. Native login is unavailable until the project owner obtains provider authorization. [Status and prerequisites](https://github.com/PascalHaury/HomeConnect-Local-Auto/blob/dev/docs/native-onboarding.md). Disable the original integration entry for each appliance before continuing.",
+        "data": {
+          "region": "Account region"
+        }
+      },
+      "pick_implementation": {
+        "title": "Select project authorization",
+        "data": {
+          "implementation": "Project authorization"
+        }
+      },
+      "cloud_devices": {
+        "title": "Select appliances",
+        "description": "Profiles and local keys have been retrieved. Select one or more appliances. {failed} profile requests could not be completed; those appliances can be retried in a later setup. Disable the original integration entries before connecting.",
+        "data": {
+          "appliances": "Appliances"
+        }
+      },
+      "native_host": {
+        "title": "Appliance unavailable on the local network",
+        "description": "Check power and Wi-Fi, or enter a local address and retry. You can save the entry for automatic local reconnection later, or skip this appliance and continue with the rest.",
+        "data": {
+          "host": "Local hostname or IP address (optional)",
+          "add_when_available": "Save now and connect when available",
+          "skip": "Skip this appliance"
+        }
       }
     },
     "error": {
       "invalid_host": "Enter a hostname or IP address without a scheme, port or path",
       "cannot_connect": "Connection to Appliance failed",
-      "already_configured": "This Appliance is already configured"
+      "already_configured": "This Appliance is already configured",
+      "native_login_unavailable": "Native login is not publicly operational: the project owner still needs provider authorization for profile and local-key access. No developer registration is required from end users. An existing profile ZIP can be imported from the advanced setup menu."
     },
     "abort": {
       "auth_failed": "Authentication failed",
@@ -40,7 +78,30 @@
       "profile_file_parser_error": "Profile File is invalid: {error}",
       "appliance_not_in_profile_file": "Profile File dose not contain profile for this Appliance",
       "all_setup": "All Appliances in this Profile File are already setup",
-      "failed_to_write_profile_file": "Profile File could not be stored"
+      "failed_to_write_profile_file": "Profile File could not be stored",
+      "auth_cancelled": "Sign-in was cancelled or authorization was declined. No account credentials were saved.",
+      "auth_expired": "This sign-in attempt expired or was already used. Start setup again.",
+      "invalid_auth": "Authorization failed or expired. Restart sign-in and check the account region.",
+      "permission_denied": "The provider denied access to profiles or local communication keys. The project client needs the relevant provider permissions.",
+      "cloud_timeout": "The provider request timed out. Retry setup later.",
+      "provider_unavailable": "The provider is unavailable or returned an unsupported redirect. Retry setup later.",
+      "unsupported_appliance": "The provider did not supply the required local appliance resources.",
+      "rate_limited": "The provider rate limit was reached. Wait before restarting setup.",
+      "invalid_response": "The provider returned an invalid response. No incomplete profile was installed.",
+      "duplicate_appliance": "The account response contains duplicate appliance identifiers. Setup was stopped to avoid matching the wrong appliance.",
+      "invalid_profile": "A downloaded appliance profile or communication key is incomplete or invalid.",
+      "no_new_appliances": "No new supported appliance profiles were available. Existing entries were kept.",
+      "onboarding_complete": "Setup ended. {configured} appliance entries added. {failed} operations failed or were skipped; affected appliances can be retried later.",
+      "native_login_unavailable": "Native login is not publicly operational: the project owner still needs provider authorization for profile and local-key access. No developer registration is required from end users. An existing profile ZIP can be imported from the advanced setup menu.",
+      "oauth_implementation_unavailable": "Project authorization is currently unavailable. Retry setup later.",
+      "authorize_url_timeout": "Starting sign-in timed out. Retry setup.",
+      "no_url_available": "Configure a Home Assistant callback URL before starting sign-in. {docs_url}"
+    },
+    "progress": {
+      "download_profiles": "Signing in and retrieving appliance profiles and local keys?"
+    },
+    "create_entry": {
+      "native_complete": "{configured} appliance entries added. {failed} operations failed or were skipped; affected appliances can be retried later."
     }
   },
   "entity": {
@@ -3421,11 +3482,11 @@
       "select_chiller_common_preset": {
         "name": "Chiller preset",
         "state": {
-          "meatfish": "29°F \uD83D\uDCA7 (Meat/Fish)",
-          "fruit": "32°F \uD83D\uDCA7 (Fruit)",
-          "vegetables": "32°F \uD83D\uDCA7\uD83D\uDCA7 (Vegetables)",
-          "beverages": "34°F \uD83D\uDCA7 (Beverages)",
-          "snacks": "40°F \uD83D\uDCA7 (Snacks/Misc.)",
+          "meatfish": "29°F 💧 (Meat/Fish)",
+          "fruit": "32°F 💧 (Fruit)",
+          "vegetables": "32°F 💧💧 (Vegetables)",
+          "beverages": "34°F 💧 (Beverages)",
+          "snacks": "40°F 💧 (Snacks/Misc.)",
           "custom": "Custom"
         }
       },
@@ -3692,5 +3753,8 @@
     "not_connected": {
       "message": "Client is not Connected"
     }
+  },
+  "application_credentials": {
+    "description": "Project-owner validation only: use a provider-approved project client with explicit profile and local-key grants. End users must not register developer applications. See [project prerequisites]({more_info_url})."
   }
 }

@@ -6,9 +6,10 @@ import json
 import logging
 import random
 import re
+import secrets
 from ipaddress import ip_address
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, Any
 from zipfile import BadZipFile, ZipFile
 
 import homeassistant.helpers.config_validation as cv
@@ -16,7 +17,7 @@ import voluptuous as vol
 from aiohttp import ClientError
 from homeassistant.components import zeroconf
 from homeassistant.components.file_upload import process_uploaded_file
-from homeassistant.config_entries import SOURCE_IGNORE, ConfigFlow
+from homeassistant.config_entries import SOURCE_IGNORE
 from homeassistant.const import (
     CONF_DEVICE,
     CONF_DEVICE_ID,
@@ -53,6 +54,8 @@ from .const import (
     CONF_PSK,
     DOMAIN,
 )
+from .onboarding import NativeOnboarding
+from .profiles import ProfileData as ProfileFileEntry
 from .storage import profile_path
 
 if TYPE_CHECKING:
@@ -131,14 +134,6 @@ def _cached_appliance_host(hass: HomeAssistant, appliance_id: str) -> str | None
     return matches.pop() if len(matches) == 1 else None
 
 
-class ProfileFileEntry(TypedDict):
-    """Profile file entry dict."""
-
-    info: dict
-    device_description: bytes
-    feature_mapping: bytes
-
-
 def _process_zip_file(config_path: Path) -> dict[str, ProfileFileEntry]:
     """Process uploaded zip file."""
     appliances = {}
@@ -191,7 +186,7 @@ def write_file(storage_dir: Path, name: str, file: bytes) -> None:
         f.write(file)
 
 
-class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
+class HomeConnectConfigFlow(NativeOnboarding, domain=DOMAIN):
     """HomeConnect Config flow."""
 
     VERSION = 2
@@ -211,12 +206,12 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                 self.data[CONF_HOST] = (
                     f"{appliance_info['brand']}-{appliance_info['type']}-{appliance_info['haId']}"
                 )
-                _LOGGER.debug("Set Host to: %s", self.data[CONF_HOST])
+                _LOGGER.debug("Using inferred local hostname")
             self.data[CONF_PSK] = appliance_info["key"]
         elif self.data[CONF_MODE] == "AES":
             if CONF_HOST not in self.data:
                 self.data[CONF_HOST] = appliance_info["haId"]
-                _LOGGER.debug("Set Host to: %s", self.data[CONF_HOST])
+                _LOGGER.debug("Using inferred local hostname")
             self.data[CONF_PSK] = appliance_info["key"]
             self.data[CONF_AES_IV] = appliance_info["iv"]
         else:
@@ -231,7 +226,7 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                 # Dev mode host override
                 self.data[CONF_HOST] = self.global_config.override_host
                 self.data[CONF_MANUAL_HOST] = True
-                _LOGGER.info("Host override: %s", self.data[CONF_HOST])
+                _LOGGER.info("Using development host override")
             if self.global_config.override_psk is not None:
                 # Dev mode psk override
                 self.data[CONF_PSK] = self.global_config.override_psk
@@ -243,7 +238,7 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         """Handle a flow initialized by the user."""
         _LOGGER.debug("Config flow initialized by user")
         self.global_config = self.hass.data.get(HC_KEY)
-        return await self.async_step_upload()
+        return self.async_show_menu(step_id="user", menu_options=["login", "upload"])
 
     async def async_step_upload(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         """Handle profile file upload."""
@@ -359,6 +354,8 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                     for field in APPLIANCE_INFO_FIELDS
                     if field in appliance.info
                 }
+                if self._native:
+                    self.data[CONF_APPLIANCE_INFO]["deviceID"] = self.unique_id
             else:
                 self.errors["base"] = "cannot_connect"
         except AuthenticationError:
@@ -371,6 +368,8 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
             await appliance.close()
         if self.errors:
             _LOGGER.debug("Connection error, showing host step")
+            if self._native:
+                return await self.async_step_native_host()
             return await self.async_step_host()
         _LOGGER.debug("config vaild, adding config entry")
         return await self.async_step_create_entry(self.data)
@@ -380,7 +379,7 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self.data[CONF_MANUAL_HOST] = True
             self.data[CONF_HOST] = user_input[CONF_HOST]
-            _LOGGER.debug("User set Host to: %s", self.data[CONF_HOST])
+            _LOGGER.debug("Using manually configured local address")
             return await self.async_step_test_connection()
 
         schema = self.add_suggested_values_to_schema(
@@ -395,6 +394,8 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_create_entry(self, data: dict) -> ConfigFlowResult:
         """Create an config entry or update existing entry for reauth."""
+        if self._closed:
+            return self.async_abort(reason="auth_cancelled")
         if self.reauth_entry:
             return self.async_update_reload_and_abort(
                 self.reauth_entry,
@@ -408,6 +409,8 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_AES_IV: data.get(CONF_AES_IV),
                 },
             )
+        if self._native:
+            return await self._async_store_native_profile()
         storage_dir = Path(self.hass.config.path(STORAGE_DIR, DOMAIN))
         try:
             await self.hass.async_add_executor_job(
@@ -422,8 +425,8 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                 self.data[CONF_FEATURE_FILENAME],
                 self.appliances[self.unique_id]["feature_mapping"],
             )
-        except OSError as exc:
-            _LOGGER.debug("write_file failed: %s", exc)
+        except OSError:
+            _LOGGER.debug("Could not store profile files")
             return self.async_abort(reason="failed_to_write_profile_file")
 
         return self.async_create_entry(title=data[CONF_NAME], data=data)
@@ -457,7 +460,7 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         _LOGGER.debug("Reauth flow initialized")
         self.reauth_entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         self.data[CONF_HOST] = self.reauth_entry.data[CONF_HOST]
-        return await self.async_step_upload()
+        return await self.async_step_user()
 
     async def async_step_set_data(
         self, user_input: dict[str, Any] | None = None
@@ -473,7 +476,7 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
             self.data[CONF_DEVICE_ID] = (
                 self.reauth_entry.data[CONF_DEVICE_ID]
                 if self.reauth_entry
-                else random.randbytes(4).hex()  # noqa: S311
+                else (secrets.token_hex(16) if self._native else random.randbytes(4).hex())  # noqa: S311
             )
             self.data[CONF_NAME] = f"{appliance_info['brand']} {appliance_info['type']}"
             self.data[CONF_DESCRIPTION_FILENAME] = (
@@ -492,11 +495,7 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> FlowResult:
         try:
-            _LOGGER.debug(
-                "Discovered Appliance %s @ %s",
-                discovery_info.properties["vib"],
-                discovery_info.host,
-            )
+            _LOGGER.debug("Discovered local appliance")
             await self.async_set_unique_id(discovery_info.properties["id"])
             updates = None
             config_entry = self.hass.config_entries.async_entry_for_domain_unique_id(
@@ -516,6 +515,6 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                 }
             )
 
-            return await self.async_step_upload()
+            return await self.async_step_user()
         except KeyError:
             return self.async_abort(reason="invalid_discovery_info")
