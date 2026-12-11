@@ -1,78 +1,20 @@
-# Home Connect Local
+# HomeConnect-Local-Auto
 
-The **Home Connect Local** allows users to integrate their home appliances supporting the  [Home Connect](https://www.home-connect.com/global) standard for Bosch and Siemens using direct communication over the local network.
+HomeConnect-Local-Auto connects Home Connect appliances from Bosch, Siemens and other supported brands directly to Home Assistant over the local network. It is an independent continuation of [Home Connect Local](https://github.com/chris-mc1/homeconnect_local_hass) by chris-mc1. The original MIT copyright is preserved in [LICENSE](LICENSE).
 
-## Install the Integration
+## Install and set up
 
-1. Go to the HACS -> Custom Repositories and add this repository as a Custom Repository [See HACS Documentation for help](https://hacs.xyz/docs/faq/custom_repositories/)
+1. In HACS, add `https://github.com/PascalHaury/HomeConnect-Local-Auto` as a custom repository in the **Integration** category. Download an owner-approved release and restart Home Assistant. See the [HACS custom repository documentation](https://hacs.xyz/docs/faq/custom_repositories/).
+2. Pair your appliances with your Home Connect account. Use the [Home Connect Profile Downloader](https://github.com/bruestel/homeconnect-profile-downloader) to export profiles in openHAB ZIP format. The ZIP contains local communication keys. Store it privately.
+3. In **Settings → Devices & services**, add **HomeConnect-Local-Auto** and upload the private ZIP. Choose an appliance and enter its hostname or IP address if asked. Repeat for further appliances.
+4. After setup, monitoring and control use only the local appliance connection.
 
-2. Click the button bellow and click 'Download' to install the Integration:
+## Existing installations
 
-    [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?repository=homeconnect_local_hass&owner=chris-mc1)
+The integration retains the `homeconnect_ws` domain and directory. Install one repository's implementation at a time. Repository replacement and existing-entry compatibility are separate. A tested HACS replacement procedure is still pending. Keep a full Home Assistant backup and preserve your existing entries while evaluating the development build on a separate test instance.
 
-3. Restart Home Assistant.
+## Report issues
 
-## Prerequisites
+Open a report in this project's [issue tracker](https://github.com/PascalHaury/HomeConnect-Local-Auto/issues). Give the Home Assistant and integration versions, appliance type, failure symptoms and reproduction steps. Review any logs or diagnostics for credentials, identifiers and network details before sharing. Keep profile ZIPs, communication keys and account details private.
 
-To use this integration, you must first create a Home Connect account and connect your appliances.
-
-## Setup
-
-1. Use the [Home Connect Profile Downloader](https://github.com/bruestel/homeconnect-profile-downloader) to download your Appliance profiles, select "openHAB" as target. The downloaded ZIP-file contains each Appliance encryption Key and feature descriptions
-2. Click the button below or use "Add Integration" in Home Assistant and select "Home Connect Local".
-
-    [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=homeconnect_ws)
-
-3. Upload the downloaded Profile file.
-4. Select the Appliance you want to setup.
-5. When the initial connection to the Appliance fails, your asked to manually enter your Appliance IP-Address.
-6. Repeat from Step 2 if you want to setup more than one Appliances.
-
-### Configuration parameters
-
-- Profile file: The Profile File you've downloaded with the [Home Connect Profile Downloader](https://github.com/bruestel/homeconnect-profile-downloader)
-- Select Appliance: Select the Appliance you want to setup
-- Host / IP-Address: Manually enter your Appliance Hostname or IP-Address
-
-## Remove integration
-
-This integration follows standard integration removal, no extra steps are required.
-
-## Reporting Issues and Bugs
-
-### Bug report requirements
-
-- A full debug log of at least reloading the config entry and any actions leading to an error
-- The [Diagnostics](https://www.home-assistant.io/docs/configuration/troubleshooting/#download-diagnostics) of the Config Entry
-- For reports relating to adding a new Appliance: the `*_DeviceDescription.xml` and `*_FeatureMapping.xml` files from the Profile File
-
-### Enabling debug logging
-
-Use one of these two methods enable debug logging:
-
-- Through the UI:
-    1. [Enable Debug logging](<https://www.home-assistant.io/docs/configuration/troubleshooting>) on the detail page of the integration
-    2. Reload the config entry
-    3. Perform the actions that lead to an error
-    4. [Disable Debug logging](https://www.home-assistant.io/docs/configuration/troubleshooting/#disable-debug-logging-and-download-logs) on the detail page of the integration
-
-- OR -
-
-- Through configuration.yaml:
-    1. Add the following to your [configuration.yaml](https://www.home-assistant.io/docs/configuration/) file:
-
-        ```yaml
-        logger:
-        logs:
-            custom_components.homeconnect_ws: debug # Home Connect Local Integration
-            homeconnect_ws: debug
-            homeconnect_websocket: debug # Homeconnect websocket Python package
-        ```
-
-    2. Restart Home Assistant
-    3. Perform the actions that lead to an error
-    4. Click the button below or navigate to "Settings" -> "Logs".
-
-        [![Open your Home Assistant instance and show your Home Assistant logs.](https://my.home-assistant.io/badges/logs.svg)](https://my.home-assistant.io/redirect/logs/?)
-
-    5. Download the log file using download button on the left
+See [ROADMAP.md](ROADMAP.md) for verified progress and pending tests and [CHANGELOG.md](CHANGELOG.md) for changes and versioning.

@@ -1069,23 +1069,8 @@ wheels = [
 ]
 
 [[package]]
-name = "homeconnect-websocket"
-version = "1.5.5"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "aiohttp" },
-    { name = "json-repair" },
-    { name = "pycryptodome" },
-    { name = "xmltodict" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/9c/0c/295800e6f9b727ccf9833b8372244e1ef1da3f5e29c4623f20adcdcc0789/homeconnect_websocket-1.5.5.tar.gz", hash = "sha256:90a4f591637887dd9fbc8209580c8a061e352a4cfc307fb98509638196e6ef7f", size = 34075, upload-time = "2026-10-19T19:31:40.903Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/89/4f/2017bc1b3bb7f3039c90b03eb7f532e94573c8a0d21d1ffd2bd4a3393a28/homeconnect_websocket-1.5.5-py3-none-any.whl", hash = "sha256:b4b01bd12a1fb003c8ff3dbab48f0cb823c6c59c058c782a5a1f63170f6776fc", size = 30800, upload-time = "2026-10-19T19:31:39.377Z" },
-]
-
-[[package]]
-name = "homeconnect-ws"
-version = "1.0.5b10"
+name = "homeconnect-local-auto"
+version = "0.1.0.dev0"
 source = { virtual = "." }
 dependencies = [
     { name = "homeconnect-websocket" },
@@ -1119,6 +1104,21 @@ dev = [
 ]
 lint = [{ name = "ruff", specifier = "==0.17.4" }]
 test = [{ name = "pytest-homeassistant-custom-component" }]
+
+[[package]]
+name = "homeconnect-websocket"
+version = "1.5.5"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "aiohttp" },
+    { name = "json-repair" },
+    { name = "pycryptodome" },
+    { name = "xmltodict" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/9c/0c/295800e6f9b727ccf9833b8372244e1ef1da3f5e29c4623f20adcdcc0789/homeconnect_websocket-1.5.5.tar.gz", hash = "sha256:90a4f591637887dd9fbc8209580c8a061e352a4cfc307fb98509638196e6ef7f", size = 34075, upload-time = "2026-10-19T19:31:40.903Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/89/4f/2017bc1b3bb7f3039c90b03eb7f532e94573c8a0d21d1ffd2bd4a3393a28/homeconnect_websocket-1.5.5-py3-none-any.whl", hash = "sha256:b4b01bd12a1fb003c8ff3dbab48f0cb823c6c59c058c782a5a1f63170f6776fc", size = 30800, upload-time = "2026-10-19T19:31:39.377Z" },
+]
 
 [[package]]
 name = "httpcore"

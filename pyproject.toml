@@ -1,15 +1,15 @@
 [project]
-version = "1.0.5b10"
-name = "homeconnect_ws"
-authors = [{ name = "chris-mc1" }]
-description = "Home Connect Local for Homeassistant"
+version = "0.1.0-dev.0"
+name = "homeconnect-local-auto"
+authors = [{ name = "PascalHaury" }]
+description = "Local Home Connect integration for Home Assistant"
 readme = "README.md"
 requires-python = ">=3.14.2"
 dependencies = ["homeconnect-websocket==1.5.5"]
 
 [project.urls]
-Homepage = "https://github.com/chris-mc1/homeconnect_local_hass"
-Issues = "https://github.com/chris-mc1/homeconnect_local_hass/issues"
+Homepage = "https://github.com/PascalHaury/HomeConnect-Local-Auto"
+Issues = "https://github.com/PascalHaury/HomeConnect-Local-Auto/issues"
 
 [dependency-groups]
 dev = [
