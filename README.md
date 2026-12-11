@@ -11,7 +11,7 @@ HomeConnect-Local-Auto is an independent Home Assistant integration for Bosch, S
 
 The project focuses on reliability, straightforward setup and maintainable software — without additional containers, MQTT bridges or background services.
 
-> **Development preview:** Automated regression tests are available, but physical appliance endurance testing is still pending. Initial setup currently requires a profile ZIP. Integrated automatic profile retrieval is under development.
+> **Development preview (`0.1.0-dev.2`):** Native account authorization, automatic profile/key retrieval and multi-appliance setup are integrated and tested synthetically. **Regular account login is not publicly operational yet:** this project has no provider-issued OAuth client or local-profile/key grants. End users will not be asked to register developer applications or enter client IDs/secrets. See the [exact authorization prerequisites and implementation status](docs/native-onboarding.md). Real-account authentication and physical endurance testing remain pending.
 
 ## Features
 
@@ -35,30 +35,31 @@ The project focuses on reliability, straightforward setup and maintainable softw
 2. Select a development pre-release from the [release page](https://github.com/PascalHaury/HomeConnect-Local-Auto/releases).
 3. Download the integration and restart Home Assistant.
 
-### 2. Obtain your appliance profiles
+### 2. Sign in to Home Connect
 
-If you already have a compatible openHAB-format profile ZIP, you can reuse it.
+Pair your appliances with your regular Home Connect account. Native login is the intended primary setup method. The integration currently reports the project authorization prerequisite unless a legitimately approved project client has been provisioned by the owner; do not register an individual developer application to work around that message.
 
-Otherwise, pair your appliances with your Home Connect account and export their profiles using the [Home Connect Profile Downloader](https://github.com/bruestel/homeconnect-profile-downloader). Select **openHAB** as the export format.
-
-Keep the ZIP private. It contains appliance communication keys.
+With approved project provisioning, choose **Sign in to Home Connect**, select your region, authenticate and authorize on the provider's page. Home Assistant's native callback completes sign-in without copying a redirect URL. Appliance profiles and local communication keys are then retrieved automatically; no external downloader or manual key extraction is part of this workflow.
 
 ### 3. Add your appliances
 
 [![Set up HomeConnect-Local-Auto](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=homeconnect_local_auto)
 
-1. Upload your profile ZIP.
-2. Select the appliance you want to configure.
-3. Enter its local hostname or IP address if requested.
-4. Repeat for additional appliances.
+1. Select one or multiple supported appliances after native profile retrieval.
+2. Let local discovery match their exact appliance IDs to addresses.
+3. If an appliance is unavailable, retry with a local address, save its entry for automatic local reconnection later, or skip it while continuing the batch.
 
-Once configured, normal appliance communication takes place entirely over your local network.
+Once configured, monitoring and control take place entirely over your local network, including after cloud token expiry. There is no periodic cloud polling or recurring account authentication.
+
+### Advanced fallback: existing profile ZIP
+
+If you already possess a valid private openHAB-format ZIP, choose **Advanced: import an existing profile ZIP**. It remains optional and does not require developer credentials. See the [advanced import guide](docs/profile-import.md), which separately labels external tooling. Native login is the intended primary product workflow; it is not advertised as publicly available before provider authorization is established.
 
 ## Switching from Home Connect Local
 
 You do not need to uninstall the original integration. HomeConnect-Local-Auto uses its own domain, installation directory, profile storage and registry records.
 
-**Before importing a profile, disable the original integration's entry for that appliance.** Simultaneous connections to the same physical appliance have not yet been verified.
+**Before local onboarding validation or importing a ZIP, disable the original integration's entry for that appliance.** Simultaneous connections to the same physical appliance have not yet been verified.
 
 Existing configurations, entity IDs and automations are not automatically transferred. To switch back, disable the new appliance entry before re-enabling the original one.
 
@@ -73,7 +74,7 @@ HomeConnect-Local-Auto is maintained independently with its own development road
 | `main` | Stable, explicitly approved releases |
 | `dev` | Active development and pre-releases |
 
-Current priorities include connection stability, physical appliance validation and integrated profile retrieval.
+The first priority is native onboarding and its project/provider authorization gate, followed by physical appliance validation and remaining stability work.
 
 - [Releases](https://github.com/PascalHaury/HomeConnect-Local-Auto/releases)
 - [Changelog](CHANGELOG.md)
@@ -91,3 +92,5 @@ For bug reports, include the integration version, Home Assistant version, applia
 Released under the [MIT License](LICENSE).
 
 HomeConnect-Local-Auto originated from Home Connect Local by chris-mc1 and is now developed independently. Original copyright and license notices are preserved.
+
+See [reference notices](THIRD_PARTY_NOTICES.md) for the authentication/profile workflow references.
