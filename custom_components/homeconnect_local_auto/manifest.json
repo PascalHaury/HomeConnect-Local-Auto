@@ -8,6 +8,7 @@
   "codeowners": [
     "@PascalHaury"
   ],
+  "categories": ["appliances_cleaning"],
   "config_flow": true,
   "documentation": "https://github.com/PascalHaury/HomeConnect-Local-Auto",
   "integration_type": "device",
