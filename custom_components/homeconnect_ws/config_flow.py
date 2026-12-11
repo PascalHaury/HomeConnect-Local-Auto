@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import random
+import re
+from ipaddress import ip_address
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict
 from zipfile import BadZipFile, ZipFile
@@ -12,6 +14,7 @@ from zipfile import BadZipFile, ZipFile
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 from aiohttp import ClientError
+from homeassistant.components import zeroconf
 from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.config_entries import SOURCE_IGNORE, ConfigFlow
 from homeassistant.const import (
@@ -35,6 +38,8 @@ from homeconnect_websocket import (
     parse_device_description,
 )
 from homeconnect_websocket.errors import HomeConnectError
+from zeroconf import BadTypeInNameException, DNSPointer, IPVersion, current_time_millis
+from zeroconf.asyncio import AsyncServiceInfo
 
 from . import HC_KEY, HCConfig
 from .connection import LocalAppliance as HomeAppliance
@@ -58,6 +63,7 @@ if TYPE_CHECKING:
     from . import HCConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+HOME_CONNECT_SERVICE = "_homeconnect._tcp.local."
 MAX_ARCHIVE_MEMBERS = 512
 MAX_PROFILE_BYTES = 64 * 1024 * 1024
 APPLIANCE_INFO_FIELDS = (
@@ -83,6 +89,45 @@ CONFIG_HOST_SCHEMA = vol.Schema(
         vol.Required(CONF_HOST): cv.string,
     }
 )
+
+
+def _valid_host(host: str) -> bool:
+    """Accept an address or hostname without a scheme, port or path."""
+    if ":" not in host:
+        return bool(re.fullmatch(r"[A-Za-z0-9._-]{1,253}", host))
+    try:
+        ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
+def _cached_appliance_host(hass: HomeAssistant, appliance_id: str) -> str | None:
+    """Use Home Assistant's existing mDNS cache without sending discovery queries."""
+    if zeroconf.DOMAIN not in hass.config.components:
+        return None
+
+    instance = zeroconf.async_get_async_zeroconf(hass).zeroconf
+    now = current_time_millis()
+    appliance_key = appliance_id.encode()
+    matches = set()
+    for record in instance.cache.entries_with_name(HOME_CONNECT_SERVICE):
+        if not isinstance(record, DNSPointer) or record.is_expired(now):
+            continue
+        try:
+            service = AsyncServiceInfo(HOME_CONNECT_SERVICE, record.alias)
+        except BadTypeInNameException:
+            continue
+        if (
+            not service.load_from_cache(instance, now)
+            or service.properties.get(b"id") != appliance_key
+        ):
+            continue
+        for address in service.ip_addresses_by_version(IPVersion.All):
+            if not (address.is_link_local or address.is_unspecified or address.is_multicast):
+                matches.add(str(address))
+                break
+    return matches.pop() if len(matches) == 1 else None
 
 
 class ProfileFileEntry(TypedDict):
@@ -382,6 +427,30 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_create_entry(title=data[CONF_NAME], data=data)
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the local address without replacing the appliance profile."""
+        entry = self._get_reconfigure_entry()
+        errors = {}
+        if user_input is not None:
+            host = user_input[CONF_HOST].strip()
+            if _valid_host(host):
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data_updates={CONF_HOST: host, CONF_MANUAL_HOST: True},
+                    reload_even_if_entry_is_unchanged=False,
+                )
+            errors[CONF_HOST] = "invalid_host"
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(
+                CONFIG_HOST_SCHEMA, {CONF_HOST: entry.data[CONF_HOST]}
+            ),
+            errors=errors,
+        )
+
     async def async_step_reauth(self, user_input: dict[str, Any]) -> ConfigFlowResult:
         """Reauth flow initialized."""
         _LOGGER.debug("Reauth flow initialized")
@@ -410,6 +479,10 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                 self.data[CONF_DEVICE_ID] + "/DeviceDescription.xml"
             )
             self.data[CONF_FEATURE_FILENAME] = self.data[CONF_DEVICE_ID] + "/FeatureMapping.xml"
+            if CONF_HOST not in self.data and (
+                host := _cached_appliance_host(self.hass, self.unique_id)
+            ):
+                self.data[CONF_HOST] = host
             self._set_encryption_keys(appliance_info)
         except (KeyError, ValueError):
             return self.async_abort(reason="invalid_profile_file")

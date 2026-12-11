@@ -2,7 +2,8 @@
   "domain": "homeconnect_ws",
   "name": "HomeConnect-Local-Auto",
   "after_dependencies": [
-    "file_upload"
+    "file_upload",
+    "zeroconf"
   ],
   "codeowners": [
     "@PascalHaury"
