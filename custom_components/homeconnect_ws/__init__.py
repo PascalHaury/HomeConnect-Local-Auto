@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Never
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_DESCRIPTION
+from homeassistant.const import CONF_DESCRIPTION, EVENT_HOMEASSISTANT_STOP
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.device_registry import (
     CONNECTION_NETWORK_MAC,
@@ -41,7 +41,7 @@ from .entity_descriptions import get_available_entities
 from .helpers import error_decorator, get_config_entry_from_call
 
 if TYPE_CHECKING:
-    from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse
+    from homeassistant.core import Event, HomeAssistant, ServiceCall, ServiceResponse
     from homeassistant.helpers.typing import ConfigType
     from homeconnect_websocket import HomeAppliance
 
@@ -202,35 +202,45 @@ async def async_setup_entry(
 
     coordinator = HomeConnectCoordinator(hass, config_entry, description)
 
-    appliance = coordinator.appliance
-    device_info = DeviceInfo(
-        hw_version=appliance.info.get("hwVersion"),
-        identifiers={(DOMAIN, config_entry.unique_id)},
-        model=f"{appliance.info.get('type')}",
-        model_id=appliance.info.get("vib"),
-        sw_version=appliance.info.get("swVersion"),
+    async def close_on_stop(_event: Event) -> None:
+        await coordinator.close()
+
+    try:
+        appliance = coordinator.appliance
+        device_info = DeviceInfo(
+            hw_version=appliance.info.get("hwVersion"),
+            identifiers={(DOMAIN, config_entry.unique_id)},
+            model=f"{appliance.info.get('type')}",
+            model_id=appliance.info.get("vib"),
+            sw_version=appliance.info.get("swVersion"),
+        )
+
+        if mac := appliance.info.get("mac"):
+            device_info["connections"] = {(CONNECTION_NETWORK_MAC, format_mac(mac))}
+
+        if brand := appliance.info.get("brand"):
+            device_info["manufacturer"] = brand.capitalize()
+
+        if (type_ := appliance.info.get("type")) and brand:
+            device_info["name"] = f"{brand.capitalize()} {type_}"
+
+        available_entities = get_available_entities(appliance)
+
+        config_entry.runtime_data = HCData(
+            appliance=appliance,
+            device_info=device_info,
+            available_entity_descriptions=available_entities,
+            coordinator=coordinator,
+        )
+
+        await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
+    except BaseException:
+        await coordinator.close()
+        raise
+    config_entry.async_on_unload(
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, close_on_stop)
     )
-
-    if mac := appliance.info.get("mac"):
-        device_info["connections"] = {(CONNECTION_NETWORK_MAC, format_mac(mac))}
-
-    if brand := appliance.info.get("brand"):
-        device_info["manufacturer"] = brand.capitalize()
-
-    if (type_ := appliance.info.get("type")) and brand:
-        device_info["name"] = f"{brand.capitalize()} {type_}"
-
-    available_entities = get_available_entities(appliance)
-
-    config_entry.runtime_data = HCData(
-        appliance=appliance,
-        device_info=device_info,
-        available_entity_descriptions=available_entities,
-        coordinator=coordinator,
-    )
-
-    await coordinator.async_config_entry_first_refresh()
-    await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
+    coordinator.start()
     return True
 
 

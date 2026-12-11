@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import ANY, Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from custom_components import homeconnect_ws
@@ -26,6 +26,8 @@ async def test_load_unload_entry(
 ) -> None:
     """Test setup and unload config entry."""
     appliance = MockAppliance(DEVICE_DESCRIPTION, "host", "mock_app", "mock_app_id", "PSK_KEY")
+    appliance.connected = False
+    appliance.disconnect = AsyncMock()
     appliance_mock = Mock(return_value=appliance)
     monkeypatch.setattr(homeconnect_ws.coordinator, "HomeAppliance", appliance_mock)
 
@@ -45,7 +47,6 @@ async def test_load_unload_entry(
         app_id="Test_Device_ID",
         psk64="PSK_KEY",
         iv64="AES_IV",
-        connection_callback=ANY,
     )
 
     assert await hass.config_entries.async_unload(config_entry.entry_id)

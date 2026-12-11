@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from asyncio import Event
 from copy import deepcopy
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
@@ -129,7 +130,9 @@ def mock_appliance(
     appliance = MockAppliance(DEVICE_DESCRIPTION, "host", "mock_app", "mock_app_id", psk64, iv64)
     appliance.session.connected = True
     monkeypatch.setattr(coordinator, "HomeAppliance", Mock(return_value=appliance))
-    monkeypatch.setattr(coordinator.HomeConnectCoordinator, "connected", True)
+    appliance.connected = True
+    appliance.wait_disconnected = AsyncMock(side_effect=Event().wait)
+    appliance.disconnect = AsyncMock()
 
     return appliance
 

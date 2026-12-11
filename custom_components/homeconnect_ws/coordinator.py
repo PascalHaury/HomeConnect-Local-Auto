@@ -1,128 +1,152 @@
-"""Home Connect Coordinator."""
+"""Own one independent connection worker per config entry."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
-import time
+import socket
+from asyncio import sleep
+from random import uniform
 from typing import TYPE_CHECKING
 
+from aiohttp import ClientError, WSServerHandshakeError
 from homeassistant.const import CONF_DEVICE_ID, CONF_HOST
 from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from homeconnect_websocket import (
-    AllreadyConnectedError,
-    ConnectionFailedError,
-    ConnectionState,
-    DeviceDescription,
-    HCHandshakeError,
-    HomeAppliance,
-)
+from homeconnect_websocket.errors import AuthenticationError, HomeConnectError
 
-from .const import CONF_AES_IV, CONF_PSK, MAX_RECONECT_TIME
+from .connection import LocalAppliance as HomeAppliance
+from .const import CONF_AES_IV, CONF_PSK
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
+    from homeconnect_websocket import DeviceDescription
 
     from . import HCConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+INITIAL_RETRY_DELAY = 5
+MAX_RETRY_DELAY = 300
+STABLE_CONNECTION_TIME = 60
 
 
-class HomeConnectCoordinator(DataUpdateCoordinator):
-    """My custom coordinator."""
+def _failure_name(error: Exception) -> str:
+    """Classify a failure without including hostnames, keys or protocol data."""
+    cause = error.__cause__ or error
+    if isinstance(error, AuthenticationError):
+        return "authentication"
+    if isinstance(cause, TimeoutError):
+        return "timeout"
+    if isinstance(cause, WSServerHandshakeError):
+        return "websocket_handshake"
+    if isinstance(cause, socket.gaierror) or isinstance(
+        getattr(cause, "os_error", None), socket.gaierror
+    ):
+        return "dns"
+    if isinstance(cause, ConnectionRefusedError) or isinstance(
+        getattr(cause, "os_error", None), ConnectionRefusedError
+    ):
+        return "connection_refused"
+    return type(error).__name__
+
+
+class HomeConnectCoordinator(DataUpdateCoordinator[None]):
+    """Publish availability after successful initialization."""
 
     config_entry: HCConfigEntry
-    appliance: HomeAppliance
-    _connecting: bool = True
-    _reconnecting: bool = False
-    connected: bool = False
+    connected = False
+    last_failure: str | None = None
+    last_initialized: float | None = None
+    next_retry: float | None = None
+    retry_count = 0
 
     def __init__(
         self, hass: HomeAssistant, config_entry: HCConfigEntry, description: DeviceDescription
     ) -> None:
-        """Initialize the coordinator."""
+        if not description["info"]:
+            msg = "Appliance has no device info"
+            raise ConfigEntryError(msg)
         super().__init__(
             hass,
             _LOGGER,
-            # Name of the data. For logging purposes.
-            name=description["info"]["model"],
+            name=description["info"].get("model", config_entry.title),
             config_entry=config_entry,
-            always_update=True,
         )
-
         self.appliance = HomeAppliance(
             description=description,
             host=config_entry.data[CONF_HOST],
             app_name="Homeassistant",
             app_id=config_entry.data[CONF_DEVICE_ID],
             psk64=config_entry.data[CONF_PSK],
-            iv64=config_entry.data.get(CONF_AES_IV, None),
-            connection_callback=self._connection_state_callback,
+            iv64=config_entry.data.get(CONF_AES_IV),
         )
-        self.disconnect_time = time.time()
-        if not self.appliance.info:
-            msg = "Appliance has no device info"
-            raise ConfigEntryError(msg)
+        self._worker: asyncio.Task | None = None
+        self._close_lock = asyncio.Lock()
+        self._closed = False
+
+    def start(self) -> None:
+        """Start the worker once, without blocking Home Assistant setup."""
+        if self._worker is None and not self._closed:
+            self._worker = self.config_entry.async_create_background_task(
+                self.hass, self._connect(), "homeconnect_ws connection"
+            )
 
     async def close(self) -> None:
-        self._connecting = False
-        await self.appliance.close()
+        """Cancel the entry's worker before disposing of the socket."""
+        async with self._close_lock:
+            if self._closed:
+                return
+            if self._worker is not None:
+                self._worker.cancel()
+                await asyncio.gather(self._worker, return_exceptions=True)
+            await self.appliance.close()
+            self._closed = True
 
-    async def _async_setup(self) -> None:
-        self.config_entry.async_create_background_task(
-            self.hass, self._connect(), f"homeconnect_ws_{self.name}"
-        )
+    def _set_connected(self, *, connected: bool) -> None:
+        if self.connected != connected:
+            self.connected = connected
+            self.async_set_updated_data(None)
 
     async def _connect(self) -> None:
-        self.logger.debug("Connecting to %s", self.appliance.info.get("vib"))
-        first_failure = True
-        while self._connecting:
+        retry_delay = INITIAL_RETRY_DELAY
+        last_warning = float("-inf")
+        while True:
             try:
                 await self.appliance.connect()
-                if self.appliance.session.connected:
-                    self.connected = True  # FIX
-                    self.async_set_updated_data(None)  # FIX
-                    return
-            except (ConnectionFailedError, HCHandshakeError):
-                await self.appliance.close()
-                msg = f"Can't connect to {self.config_entry.data[CONF_HOST]}, retrying"
-                if first_failure:
-                    self.logger.error(msg)  # noqa: TRY400
-                    first_failure = False  # first_failure_fix
+                if not self.appliance.connected:
+                    self.last_failure = "disconnected_during_initialization"
                 else:
-                    self.logger.debug(msg)
-            except AllreadyConnectedError:
-                await self.appliance.close()
-                msg = f"Allready connected to {self.config_entry.data[CONF_HOST]}"
-                self.logger.error(msg)  # noqa: TRY400
-                return
-            except Exception:
-                await self.appliance.close()
-                msg = f"Can't connect to {self.config_entry.data[CONF_HOST]}"
-                self.logger.exception(msg)
+                    self.last_initialized = self.hass.loop.time()
+                    self._set_connected(connected=True)
+                    await self.appliance.wait_disconnected()
+                    self.last_failure = "connection_lost"
+                    if self.hass.loop.time() - self.last_initialized >= STABLE_CONNECTION_TIME:
+                        retry_delay = INITIAL_RETRY_DELAY
+                        self.retry_count = 0
+            except (
+                ClientError,
+                HomeConnectError,
+                OSError,
+                ValueError,
+                LookupError,
+                TypeError,
+            ) as err:
+                self.last_failure = _failure_name(err)
+            finally:
+                self._set_connected(connected=False)
+                await self.appliance.disconnect()
 
-    async def _async_update_data(self) -> None:
-        return None
-
-    async def _connection_state_callback(self, event: ConnectionState) -> None:
-        if event == ConnectionState.RECONNECTING:
-            if not self._reconnecting:
-                self._reconnecting = True
-                reconnect_timeout = int(self.hass.loop.time()) + MAX_RECONECT_TIME
-                self.hass.loop.call_at(reconnect_timeout, self._connection_reconnect_callback)
-
-        elif event == ConnectionState.CONNECTED:
-            self.connected = True
-            if self._reconnecting:
-                self.logger.debug("Reconnected to %s", self.appliance.info.get("vib"))
-                self._reconnecting = False
-
-        elif event == ConnectionState.CLOSED:
-            self.connected = False
-
-        self.async_set_updated_data(None)
-
-    def _connection_reconnect_callback(self) -> None:
-        if not self.appliance.session.connected:
-            self.connected = False
-            self.async_set_updated_data(None)
+            now = self.hass.loop.time()
+            if now - last_warning >= MAX_RETRY_DELAY:
+                self.logger.warning(
+                    "Local appliance connection interrupted (%s)", self.last_failure
+                )
+                last_warning = now
+            self.retry_count += 1
+            delay = uniform(retry_delay * 0.8, retry_delay)  # noqa: S311
+            self.next_retry = now + delay
+            try:
+                await sleep(delay)
+            finally:
+                self.next_retry = None
+            retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY)

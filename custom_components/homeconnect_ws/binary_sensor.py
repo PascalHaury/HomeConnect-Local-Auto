@@ -19,7 +19,6 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.device_registry import DeviceInfo
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
-    from homeconnect_websocket import HomeAppliance
 
     from . import HCConfigEntry, HCData
 
@@ -63,7 +62,6 @@ class HCConnectionSensor(CoordinatorEntity, BinarySensorEntity):
     """Connection sensor Entity."""
 
     _attr_has_entity_name = True
-    _attr_should_poll = True
     _attr_available = True
     entity_description: HCBinarySensorEntityDescription
 
@@ -71,7 +69,6 @@ class HCConnectionSensor(CoordinatorEntity, BinarySensorEntity):
         self, entity_description: HCBinarySensorEntityDescription, runtime_data: HCData
     ) -> None:
         super().__init__(runtime_data.coordinator)
-        self._appliance: HomeAppliance = runtime_data.appliance
         self.entity_description = entity_description
         self._attr_unique_id = f"{runtime_data.appliance.info['deviceID']}-{entity_description.key}"
         self._attr_device_info: DeviceInfo = runtime_data.device_info
@@ -79,4 +76,4 @@ class HCConnectionSensor(CoordinatorEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return self._appliance.session.connected
+        return self.coordinator.connected
