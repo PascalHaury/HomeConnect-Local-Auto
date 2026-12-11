@@ -4,14 +4,16 @@ HomeConnect-Local-Auto connects Home Connect appliances from Bosch, Siemens and 
 
 ## Install and set up
 
-1. In HACS, add `https://github.com/PascalHaury/HomeConnect-Local-Auto` as a custom repository in the **Integration** category. Download an owner-approved release and restart Home Assistant. See the [HACS custom repository documentation](https://hacs.xyz/docs/faq/custom_repositories/).
+1. In HACS / Marketplace, add `https://github.com/PascalHaury/HomeConnect-Local-Auto` as a custom repository in the **Integration** category. Download an owner-approved development pre-release targeting `dev` and restart Home Assistant. The installation directory is `custom_components/homeconnect_local_auto/`. For manual installation, copy that directory into your Home Assistant configuration's `custom_components/` directory. Keep the original integration installed. See the [HACS custom repository documentation](https://hacs.xyz/docs/faq/custom_repositories/).
 2. Pair your appliances with your Home Connect account. Use the [Home Connect Profile Downloader](https://github.com/bruestel/homeconnect-profile-downloader) to export profiles in openHAB ZIP format. The ZIP contains local communication keys. Store it privately.
 3. In **Settings → Devices & services**, add **HomeConnect-Local-Auto** and upload the private ZIP. Choose an appliance and enter its hostname or IP address if asked. Repeat for further appliances.
 4. After setup, monitoring and control use only the local appliance connection. To change the address, open the entry options menu and select **Reconfigure**.
 
 ## Existing installations
 
-The integration retains the `homeconnect_ws` domain and directory and reads both inherited config-entry versions. The [migration and rollback guide](docs/migration.md) covers backups, classic HACS repository replacement and the known Marketplace ownership limitation. Validate repository replacement on a test instance first.
+The independent domain is `homeconnect_local_auto`; profiles are stored in `.storage/homeconnect_local_auto/`. Home Connect Local (`homeconnect_ws`) can remain installed with its entries, profiles and registry records intact. No entries are automatically imported, reassigned or deleted. New setup creates separate devices and entities; select these explicitly in dashboards and automations.
+
+On a non-production instance, disable the original appliance entry **before uploading its ZIP here**, since onboarding tests the connection. Keep only one integration's entry enabled for each physical appliance until simultaneous WebSocket sessions have been verified for that model. To switch back, disable this integration's entry before re-enabling the original. Discovery remains automatic in both domains and may show two setup suggestions. See [migration and rollback](docs/migration.md) and [isolation decisions](docs/independent-domain.md).
 
 ## Report issues
 

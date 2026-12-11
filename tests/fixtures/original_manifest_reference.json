@@ -1,0 +1,6 @@
+{
+  "source": "https://github.com/chris-mc1/homeconnect_local_hass/blob/baa64d14a53c5e4777512117790b81d272361858/custom_components/homeconnect_ws/manifest.json",
+  "purpose": "Read-only compatibility metadata; no original integration code is installed by tests.",
+  "requirements": ["homeconnect-websocket==1.5.5"],
+  "zeroconf": ["_homeconnect._tcp.local."]
+}

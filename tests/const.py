@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from custom_components.homeconnect_ws.const import (
+from custom_components.homeconnect_local_auto.const import (
     CONF_AES_IV,
     CONF_APPLIANCE_INFO,
     CONF_DESCRIPTION_FILENAME,
@@ -10,7 +10,7 @@ from custom_components.homeconnect_ws.const import (
     CONF_PSK,
     DOMAIN,
 )
-from custom_components.homeconnect_ws.entity_descriptions import (
+from custom_components.homeconnect_local_auto.entity_descriptions import (
     HCBinarySensorEntityDescription,
     HCButtonEntityDescription,
     HCFanEntityDescription,

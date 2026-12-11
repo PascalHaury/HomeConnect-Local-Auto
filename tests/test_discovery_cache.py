@@ -6,7 +6,7 @@ from ipaddress import ip_address
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from custom_components.homeconnect_ws import config_flow
+from custom_components.homeconnect_local_auto import config_flow
 from zeroconf import DNSAddress, DNSCache, DNSPointer, DNSService, DNSText
 from zeroconf.const import _CLASS_IN, _TYPE_A, _TYPE_PTR, _TYPE_SRV, _TYPE_TXT
 

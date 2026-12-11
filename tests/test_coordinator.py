@@ -6,7 +6,7 @@ import asyncio
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, Mock
 
-from custom_components.homeconnect_ws import coordinator
+from custom_components.homeconnect_local_auto import coordinator
 from homeconnect_websocket import ConnectionFailedError
 
 from .const import CONFIG_ENTRIES, DEVICE_DESCRIPTION

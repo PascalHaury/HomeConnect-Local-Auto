@@ -88,7 +88,7 @@ class HomeConnectCoordinator(DataUpdateCoordinator[None]):
         """Start the worker once, without blocking Home Assistant setup."""
         if self._worker is None and not self._closed:
             self._worker = self.config_entry.async_create_background_task(
-                self.hass, self._connect(), "homeconnect_ws connection"
+                self.hass, self._connect(), "homeconnect_local_auto connection"
             )
 
     async def close(self) -> None:

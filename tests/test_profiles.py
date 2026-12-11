@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
-from custom_components.homeconnect_ws import config_flow
+from custom_components.homeconnect_local_auto import config_flow
 
 if TYPE_CHECKING:
     from pathlib import Path

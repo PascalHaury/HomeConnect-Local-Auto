@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from custom_components import homeconnect_ws
+from custom_components import homeconnect_local_auto
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeconnect_websocket.testutils import MockAppliance
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -29,10 +29,10 @@ async def test_load_unload_entry(
     appliance.connected = False
     appliance.disconnect = AsyncMock()
     appliance_mock = Mock(return_value=appliance)
-    monkeypatch.setattr(homeconnect_ws.coordinator, "HomeAppliance", appliance_mock)
+    monkeypatch.setattr(homeconnect_local_auto.coordinator, "HomeAppliance", appliance_mock)
 
     load_description_mock = Mock(return_value=DEVICE_DESCRIPTION)
-    monkeypatch.setattr(homeconnect_ws, "load_description", load_description_mock)
+    monkeypatch.setattr(homeconnect_local_auto, "load_description", load_description_mock)
 
     config_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(config_entry.entry_id)

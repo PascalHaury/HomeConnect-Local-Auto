@@ -1,21 +1,24 @@
-# Migration and rollback
+﻿# Independent installation and rollback
 
-HomeConnect-Local-Auto retains `homeconnect_ws` for both the integration domain and the installation directory. The code reads upstream schema 1 (inline profile) and schema 2 (separate XML files) without rewriting either entry. Existing entry IDs, local credentials, XML references, device identifiers, and entity unique IDs remain in place. Home Assistant uses these identifiers to find the registry records. History depends on retaining the existing entity IDs and recorder data.
+HomeConnect-Local-Auto uses domain `homeconnect_local_auto`, installation directory `custom_components/homeconnect_local_auto/` and profile directory `.storage/homeconnect_local_auto/`. The original Home Connect Local domain `homeconnect_ws`, its installation, config entries and profile files remain owned by the original integration. Do not uninstall it to test this project.
 
-The supported source layouts are the inline profile used by upstream 1.0.4 and the separate XML profile used by upstream 1.0.5 and 1.0.6. Both were compared against the respective tagged source and the fork base `baa64d14`. Synthetic tests cover loading and reloading both schemas, preserving a disabled entity and its device ID and custom device name, and rejecting a future schema. Release-specific HACS replacement, recorder continuity and backup restoration still require a non-production Home Assistant instance.
+## Set up alongside Home Connect Local
 
-## Classic HACS
+1. Use a non-production Home Assistant instance. Back up configuration, registries, private profile exports and recorder data.
+2. Leave the original repository installed in HACS / Marketplace. Add `PascalHaury/HomeConnect-Local-Auto` as an Integration custom repository and select the owner-published development pre-release. Restart Home Assistant. Manual installs copy only `custom_components/homeconnect_local_auto/`.
+3. Disable the original entry for the appliance you will test. Do this before ZIP import: onboarding opens a temporary validation connection. No code in this integration disables another entry.
+4. Add **HomeConnect-Local-Auto** in Devices & services (or follow its discovery suggestion), upload the openHAB-format ZIP and choose the appliance. Repeat for other appliances. Manual ZIP import remains supported.
+5. Confirm separate entries, devices and entities. Appliance-local entity unique IDs remain stable within this domain, but Home Assistant's registry platform is different. Entity IDs may receive numeric suffixes. Names, areas, automations and recorder history are not automatically transferred. Review references explicitly.
+6. Exercise reload, disable/enable and local reconnection, with only one active entry per physical appliance. Keep the original entries and files for rollback.
 
-Use a non-production copy before attempting replacement on a running installation.
+## Earlier development builds
 
-1. Make a full Home Assistant backup that includes configuration, registry, appliances' stored XML, and recorder data if history matters. Keep a copy of the exact old integration version and your private profile exports.
-2. Disable the affected Home Connect Local config entries. Keep the entries and their devices in Home Assistant.
-3. In classic HACS, uninstall the old integration's repository using the HACS repository UI. Proceed only if HACS can remove its integration files and tracking while retaining the Home Assistant entries. If the interface requires deleting entries, stop and retain the backup. Use one repository for the `homeconnect_ws` directory.
-4. Add the new repository to HACS and install an approved release. Restart Home Assistant, then re-enable the existing config entries.
-5. Check that the existing device and entity records, custom names, areas, automation actions and associated history are present. Verify a local connection and ordinary appliance control.
+Development builds before this change used the original domain and directory. Those entries cannot be distinguished safely from original entries, so there is no automatic conversion or takeover. Install the independent integration and set it up from your private ZIP. Do not rename integration directories, edit registry/config-entry storage, or move original XML files. Restore the original integration's files through its installer if an earlier fork build had replaced them, while keeping its appliance entries disabled during the transition.
 
-On the Home Assistant Marketplace, the reported duplicate-directory protection can block replacement while an existing entry uses the directory. A preservation procedure for that UI is pending. Do not select **Delete and uninstall** for entries you intend to preserve. See [Marketplace issue #193521](https://github.com/home-assistant/core/issues/193521).
+The code can still read inline schema 1 and XML schema 2 entries **within the new domain**, and rejects unknown future schemas. This is format compatibility, not cross-domain migration. Future import must be explicitly initiated and copy data while preserving the original. Config-entry schema versions remain separate from semantic release versions.
 
-## Rollback
+## Rollback and removal
 
-Disable the entries, reverse the repository installation using the same single-owner discipline, restore the pinned previous version, restart, and re-enable the existing entries. If the repository manager, config entries or profiles changed unexpectedly, restore the full backup on the test instance. Keep the old files and backup until appliance control and history have been checked.
+Disable the new entry and confirm its connection has stopped before enabling the original entry. Removing a new-domain entry removes only its own referenced profile files beneath `.storage/homeconnect_local_auto/`. Removing this repository through its installer must target only `custom_components/homeconnect_local_auto/`; verify the displayed domain. Removing the original entry/repository must target only its domain. Installer UI behavior still requires manual validation with the actual HACS / Marketplace version.
+
+Keep backups until local control has been checked. The integrations have separate entity records, so switching integrations does not promise continuous recorder history under one entity ID.

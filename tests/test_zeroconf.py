@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from ipaddress import ip_address
+from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import ANY, Mock
 from uuid import uuid4
 
-from custom_components.homeconnect_ws import config_flow
-from custom_components.homeconnect_ws.const import (
+from custom_components.homeconnect_local_auto import config_flow
+from custom_components.homeconnect_local_auto.const import (
     CONF_AES_IV,
     CONF_APPLIANCE_INFO,
     CONF_DESCRIPTION_FILENAME,
@@ -66,6 +67,11 @@ async def test_zeroconf_init(
     mock_parse_device_description: Mock,
 ) -> None:
     """Test setup from zeroconf discovery."""
+    # The original entry must not suppress manual ZIP selection in our discovery flow.
+    original = MockConfigEntry(
+        domain="homeconnect_ws", data={CONF_HOST: "192.0.2.1"}, unique_id=MOCK_TLS_DEVICE_ID
+    )
+    original.add_to_hass(hass)
     appliance = MockAppliance(MOCK_TLS_DEVICE_INFO)
     monkeypatch.setattr(config_flow, "HomeAppliance", appliance)
 
@@ -128,6 +134,12 @@ async def test_zeroconf_init(
         b"TLS_FeatureMapping",
     )
     mock_setup_entry.assert_awaited_once()
+    assert mock_setup_entry.call_args.args[1].domain == DOMAIN
+    assert original.data[CONF_HOST] == "192.0.2.1"
+    assert all(
+        call.args[0] == Path(hass.config.path(".storage", DOMAIN))
+        for call in mock_write_file.call_args_list
+    )
 
 
 async def test_zeroconf_duplicate_entry(

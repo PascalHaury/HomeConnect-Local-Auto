@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 from unittest.mock import ANY, AsyncMock, MagicMock, Mock
 from uuid import uuid4
 
-from custom_components.homeconnect_ws import config_flow
-from custom_components.homeconnect_ws.const import (
+from custom_components.homeconnect_local_auto import config_flow
+from custom_components.homeconnect_local_auto.const import (
     CONF_AES_IV,
     CONF_APPLIANCE_INFO,
     CONF_DESCRIPTION_FILENAME,

@@ -1,5 +1,5 @@
 {
-  "domain": "homeconnect_ws",
+  "domain": "homeconnect_local_auto",
   "name": "HomeConnect-Local-Auto",
   "after_dependencies": [
     "file_upload",
@@ -14,13 +14,12 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/PascalHaury/HomeConnect-Local-Auto/issues",
   "loggers": [
-    "custom_components.homeconnect_ws",
-    "homeconnect_websocket"
+    "custom_components.homeconnect_local_auto"
   ],
   "requirements": [
     "homeconnect-websocket==1.5.5"
   ],
-  "version": "0.1.0-dev.0",
+  "version": "0.1.0-dev.1",
   "zeroconf": [
     "_homeconnect._tcp.local."
   ]

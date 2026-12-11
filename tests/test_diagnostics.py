@@ -6,8 +6,8 @@ import json
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from custom_components.homeconnect_ws.const import CONF_PSK, DOMAIN
-from custom_components.homeconnect_ws.diagnostics import async_get_config_entry_diagnostics
+from custom_components.homeconnect_local_auto.const import CONF_PSK, DOMAIN
+from custom_components.homeconnect_local_auto.diagnostics import async_get_config_entry_diagnostics
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 if TYPE_CHECKING:

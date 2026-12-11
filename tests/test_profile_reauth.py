@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from custom_components.homeconnect_ws import config_flow
-from custom_components.homeconnect_ws.const import (
+from custom_components.homeconnect_local_auto import config_flow
+from custom_components.homeconnect_local_auto.const import (
     CONF_DESCRIPTION_FILENAME,
     CONF_FEATURE_FILENAME,
     CONF_FILE,

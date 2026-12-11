@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 
 import pytest
-from custom_components import homeconnect_ws
+from custom_components import homeconnect_local_auto
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -26,10 +26,12 @@ async def test_relative_time_service_awaits_write(
         }
     )
     entry = SimpleNamespace(runtime_data=SimpleNamespace(appliance=appliance))
-    monkeypatch.setattr(homeconnect_ws, "get_config_entry_from_call", AsyncMock(return_value=entry))
+    monkeypatch.setattr(
+        homeconnect_local_auto, "get_config_entry_from_call", AsyncMock(return_value=entry)
+    )
 
-    await homeconnect_ws.async_setup(hass, {})
+    await homeconnect_local_auto.async_setup(hass, {})
     await hass.services.async_call(
-        "homeconnect_ws", f"set_{when}", {when: {"minutes": 2}}, blocking=True
+        "homeconnect_local_auto", f"set_{when}", {when: {"minutes": 2}}, blocking=True
     )
     entity.set_value.assert_awaited_once_with(120)

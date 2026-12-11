@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from custom_components import homeconnect_ws
-from custom_components.homeconnect_ws.const import DOMAIN
+from custom_components import homeconnect_local_auto
+from custom_components.homeconnect_local_auto.const import DOMAIN
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -33,7 +33,9 @@ async def test_existing_registry_survives_setup_reload(
         domain=DOMAIN, version=old_entry.version, unique_id=old_entry.unique_id, data=data
     )
     entry.add_to_hass(hass)
-    monkeypatch.setattr(homeconnect_ws, "load_description", Mock(return_value=DEVICE_DESCRIPTION))
+    monkeypatch.setattr(
+        homeconnect_local_auto, "load_description", Mock(return_value=DEVICE_DESCRIPTION)
+    )
 
     device_registry = dr.async_get(hass)
     device = device_registry.async_get_or_create(
@@ -71,5 +73,5 @@ async def test_existing_registry_survives_setup_reload(
 async def test_unknown_config_version_is_not_migrated(hass: HomeAssistant) -> None:
     """Refuse an unknown future schema without touching data."""
     entry = MockConfigEntry(domain=DOMAIN, version=3, data={"future": True})
-    assert not await homeconnect_ws.async_migrate_entry(hass, entry)
+    assert not await homeconnect_local_auto.async_migrate_entry(hass, entry)
     assert dict(entry.data) == {"future": True}

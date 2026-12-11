@@ -7,23 +7,23 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
-from custom_components.homeconnect_ws import entity_descriptions
-from custom_components.homeconnect_ws.entity_descriptions import (
+from custom_components.homeconnect_local_auto import entity_descriptions
+from custom_components.homeconnect_local_auto.entity_descriptions import (
     HCBinarySensorEntityDescription,
     HCLightEntityDescription,
     HCSelectEntityDescription,
     HCSensorEntityDescription,
     HCSwitchEntityDescription,
 )
-from custom_components.homeconnect_ws.entity_descriptions.common import (
+from custom_components.homeconnect_local_auto.entity_descriptions.common import (
     generate_power_switch,
     generate_program,
 )
-from custom_components.homeconnect_ws.entity_descriptions.refrigeration import (
+from custom_components.homeconnect_local_auto.entity_descriptions.refrigeration import (
     generate_internal_light,
     generate_internal_light_brightness,
 )
-from custom_components.homeconnect_ws.helpers import merge_dicts
+from custom_components.homeconnect_local_auto.helpers import merge_dicts
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.components.switch import SwitchDeviceClass
 from homeconnect_websocket.entities import Access, DeviceDescription, EntityDescription
@@ -306,7 +306,9 @@ TRANSLATION_DOMAINS = {
 def test_descriptions_have_english_name() -> None:
     """Test every entity description resolves to a name in en.json."""
     translations = json.loads(
-        Path("custom_components/homeconnect_ws/translations/en.json").read_text(encoding="utf-8")
+        Path("custom_components/homeconnect_local_auto/translations/en.json").read_text(
+            encoding="utf-8"
+        )
     )["entity"]
 
     missing = []

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from aiohttp import ClientError, web
-from custom_components.homeconnect_ws import connection
+from custom_components.homeconnect_local_auto import connection
 from homeconnect_websocket import hc_socket
 from homeconnect_websocket.errors import DisconnectedError
 from homeconnect_websocket.message import Message

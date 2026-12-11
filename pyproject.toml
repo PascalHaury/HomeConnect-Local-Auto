@@ -1,5 +1,5 @@
 [project]
-version = "0.1.0-dev.0"
+version = "0.1.0-dev.1"
 name = "homeconnect-local-auto"
 authors = [{ name = "PascalHaury" }]
 description = "Local Home Connect integration for Home Assistant"

@@ -53,6 +53,7 @@ from .const import (
     CONF_PSK,
     DOMAIN,
 )
+from .storage import profile_path
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigFlowResult
@@ -184,7 +185,7 @@ def process_profile_file(hass: HomeAssistant, uploaded_file_id: str) -> dict[str
 
 def write_file(storage_dir: Path, name: str, file: bytes) -> None:
     """Write file."""
-    path = storage_dir / name
+    path = profile_path(storage_dir, name)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("wb") as f:
         f.write(file)

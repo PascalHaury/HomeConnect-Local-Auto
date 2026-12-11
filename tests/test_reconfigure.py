@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from custom_components.homeconnect_ws.const import CONF_MANUAL_HOST, DOMAIN
+from custom_components.homeconnect_local_auto.const import CONF_MANUAL_HOST, DOMAIN
 from homeassistant.config_entries import SOURCE_RECONFIGURE
 from homeassistant.const import CONF_HOST
 from homeassistant.data_entry_flow import FlowResultType
