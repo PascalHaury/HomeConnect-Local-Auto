@@ -258,8 +258,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: HCConfigEntry) -> bool:
 
 
 async def async_migrate_entry(hass: HomeAssistant, config_entry: HCConfigEntry) -> bool:  # noqa: ARG001
-    """Migrate config entry."""
-    return True
+    """Accept the two inherited layouts in place and reject unknown versions."""
+    return config_entry.version in (1, 2)
 
 
 async def async_remove_entry(hass: HomeAssistant, config_entry: HCConfigEntry) -> None:
