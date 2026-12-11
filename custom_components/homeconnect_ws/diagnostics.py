@@ -1,28 +1,41 @@
-"""Diagnostics support."""
+"""Report local connection diagnostics without exporting appliance data."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.const import CONF_DEVICE_ID
+from homeassistant.loader import async_get_integration
 
-from .const import CONF_AES_IV, CONF_PSK
+from .const import DOMAIN
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
     from . import HCConfigEntry
 
-TO_REDACT = [CONF_PSK, CONF_AES_IV, CONF_DEVICE_ID, "serialNumber", "deviceID", "shipSki", "mac"]
-
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant,  # noqa: ARG001
-    entry: HCConfigEntry,
+    hass: HomeAssistant, entry: HCConfigEntry
 ) -> dict[str, Any]:
-    """Return diagnostics for a config entry."""
+    """Return only connection health and version metadata."""
+    integration = await async_get_integration(hass, DOMAIN)
+    coordinator = entry.runtime_data.coordinator
+    now = hass.loop.time()
+    initialized = coordinator.last_initialized
+    next_retry = coordinator.next_retry
     return {
-        "entry_data": async_redact_data(entry.data, TO_REDACT),
-        "appliance_state": entry.runtime_data.appliance.dump(),
+        "integration_version": integration.version,
+        "requirements": integration.requirements,
+        "config_entry_version": entry.version,
+        "connection": {
+            "connected": coordinator.connected,
+            "last_failure": coordinator.last_failure,
+            "seconds_since_initialization": (
+                round(now - initialized, 1) if initialized is not None else None
+            ),
+            "retries_since_stable_connection": coordinator.retry_count,
+            "seconds_until_retry": (
+                round(max(0, next_retry - now), 1) if next_retry is not None else None
+            ),
+        },
     }
