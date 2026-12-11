@@ -9,6 +9,12 @@ HomeConnect-Local-Auto connects Home Connect appliances from Bosch, Siemens and 
 3. In **Settings → Devices & services**, add **HomeConnect-Local-Auto** and upload the private ZIP. Choose an appliance and enter its hostname or IP address if asked. Repeat for further appliances.
 4. After setup, monitoring and control use only the local appliance connection. To change the address, open the entry options menu and select **Reconfigure**.
 
+[![Open HomeConnect-Local-Auto in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?repository=HomeConnect-Local-Auto&owner=PascalHaury)
+
+After installation and restart, start setup:
+
+[![Set up HomeConnect-Local-Auto.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=homeconnect_local_auto)
+
 ## Existing installations
 
 The independent domain is `homeconnect_local_auto`; profiles are stored in `.storage/homeconnect_local_auto/`. Home Connect Local (`homeconnect_ws`) can remain installed with its entries, profiles and registry records intact. No entries are automatically imported, reassigned or deleted. New setup creates separate devices and entities; select these explicitly in dashboards and automations.
