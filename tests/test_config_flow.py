@@ -128,7 +128,6 @@ async def test_user_tls(
     assert appliance.app_id == "01020304"
     assert appliance.psk64 == MOCK_TLS_DEVICE_INFO["key"]
     assert appliance.iv64 is None
-    assert appliance.connection_callback == ANY
 
     appliance._connect.assert_awaited_once()
     appliance._close.assert_awaited_once()
@@ -147,7 +146,11 @@ async def test_user_tls(
     assert CONF_AES_IV not in result["data"]
     assert result["data"][CONF_NAME] == "Test_Brand Test_TLS"
     assert result["data"][CONF_DEVICE_ID] == "01020304"
-    assert result["data"][CONF_APPLIANCE_INFO] == MOCK_TLS_DEVICE_INFO
+    assert result["data"][CONF_APPLIANCE_INFO] == {
+        field: MOCK_TLS_DEVICE_INFO[field]
+        for field in ("brand", "type", "vib", "deviceID", "mac")
+        if field in MOCK_TLS_DEVICE_INFO
+    }
 
     mock_write_file.assert_any_call(
         ANY,
@@ -206,7 +209,6 @@ async def test_user_aes(
     assert appliance.app_id == "01020304"
     assert appliance.psk64 == MOCK_AES_DEVICE_INFO["key"]
     assert appliance.iv64 == MOCK_AES_DEVICE_INFO["iv"]
-    assert appliance.connection_callback == ANY
 
     appliance._connect.assert_awaited_once()
     appliance._close.assert_awaited_once()
@@ -225,7 +227,11 @@ async def test_user_aes(
     assert result["data"][CONF_AES_IV] == MOCK_AES_DEVICE_INFO["iv"]
     assert result["data"][CONF_NAME] == "Test_Brand Test_AES"
     assert result["data"][CONF_DEVICE_ID] == "01020304"
-    assert result["data"][CONF_APPLIANCE_INFO] == MOCK_AES_DEVICE_INFO
+    assert result["data"][CONF_APPLIANCE_INFO] == {
+        field: MOCK_AES_DEVICE_INFO[field]
+        for field in ("brand", "type", "vib", "deviceID", "mac")
+        if field in MOCK_AES_DEVICE_INFO
+    }
 
     mock_write_file.assert_any_call(
         ANY,
@@ -334,7 +340,11 @@ async def test_user_select_device_one(
     assert result["data"][CONF_AES_IV] == MOCK_AES_DEVICE_INFO["iv"]
     assert result["data"][CONF_NAME] == "Test_Brand Test_AES"
     assert result["data"][CONF_DEVICE_ID] == "01020304"
-    assert result["data"][CONF_APPLIANCE_INFO] == MOCK_AES_DEVICE_INFO
+    assert result["data"][CONF_APPLIANCE_INFO] == {
+        field: MOCK_AES_DEVICE_INFO[field]
+        for field in ("brand", "type", "vib", "deviceID", "mac")
+        if field in MOCK_AES_DEVICE_INFO
+    }
 
     mock_write_file.assert_any_call(
         ANY,
@@ -615,7 +625,7 @@ async def test_user_invalid_config_parser(
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "profile_file_parser_error"
-    assert result["description_placeholders"] == {"error": "Test Error"}
+    assert result["description_placeholders"]["error"] != "Test Error"
     mock_setup_entry.assert_not_awaited()
 
 

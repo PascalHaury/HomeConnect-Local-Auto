@@ -5,14 +5,13 @@ from __future__ import annotations
 import json
 import logging
 import random
-import re
-from asyncio import Event, wait_for
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
+from aiohttp import ClientError
 from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.config_entries import SOURCE_IGNORE, ConfigFlow
 from homeassistant.const import (
@@ -32,14 +31,13 @@ from homeassistant.helpers.selector import (
 from homeassistant.helpers.storage import STORAGE_DIR
 from homeconnect_websocket import (
     AuthenticationError,
-    ConnectionFailedError,
-    ConnectionState,
-    HomeAppliance,
     ParserError,
     parse_device_description,
 )
+from homeconnect_websocket.errors import HomeConnectError
 
 from . import HC_KEY, HCConfig
+from .connection import LocalAppliance as HomeAppliance
 from .const import (
     CONF_AES_IV,
     CONF_APPLIANCE_INFO,
@@ -60,6 +58,20 @@ if TYPE_CHECKING:
     from . import HCConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+MAX_ARCHIVE_MEMBERS = 512
+MAX_PROFILE_BYTES = 64 * 1024 * 1024
+APPLIANCE_INFO_FIELDS = (
+    "brand",
+    "type",
+    "model",
+    "vib",
+    "swVersion",
+    "hwVersion",
+    "deviceID",
+    "mac",
+    "version",
+    "revision",
+)
 
 CONFIG_FILE_SCHEMA = vol.Schema(
     {
@@ -83,24 +95,36 @@ class ProfileFileEntry(TypedDict):
 
 def _process_zip_file(config_path: Path) -> dict[str, ProfileFileEntry]:
     """Process uploaded zip file."""
-    profile_file = ZipFile(config_path)
-
     appliances = {}
-    re_info = re.compile(".*.json$")
-    infolist = profile_file.infolist()
-    for file in infolist:
-        if re_info.match(file.filename):
-            appliance_info = json.load(profile_file.open(file))
-
-            description_file_name = appliance_info["deviceDescriptionFileName"]
-            feature_file_name = appliance_info["featureMappingFileName"]
-
-            appliances[appliance_info["haId"]] = ProfileFileEntry(
+    if config_path.stat().st_size > MAX_PROFILE_BYTES:
+        msg = "Profile archive is too large"
+        raise ValueError(msg)
+    with ZipFile(config_path) as profile_file:
+        files = profile_file.infolist()
+        if (
+            len(files) > MAX_ARCHIVE_MEMBERS
+            or sum(file.file_size for file in files) > MAX_PROFILE_BYTES
+            or len({file.filename for file in files}) != len(files)
+        ):
+            msg = "Invalid profile archive contents"
+            raise ValueError(msg)
+        for file in files:
+            if not file.filename.endswith(".json"):
+                continue
+            with profile_file.open(file) as metadata:
+                appliance_info = json.load(metadata)
+            if not isinstance(appliance_info, dict):
+                msg = "Invalid appliance metadata"
+                raise TypeError(msg)
+            appliance_id = appliance_info["haId"]
+            if not isinstance(appliance_id, str) or not appliance_id or appliance_id in appliances:
+                msg = "Invalid appliance ID in profile archive"
+                raise ValueError(msg)
+            appliances[appliance_id] = ProfileFileEntry(
                 info=appliance_info,
-                device_description=profile_file.open(description_file_name).read(),
-                feature_mapping=profile_file.open(feature_file_name).read(),
+                device_description=profile_file.read(appliance_info["deviceDescriptionFileName"]),
+                feature_mapping=profile_file.read(appliance_info["featureMappingFileName"]),
             )
-            _LOGGER.debug("Found Appliance %s", appliance_info["vib"])
     return appliances
 
 
@@ -143,13 +167,18 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
                 _LOGGER.debug("Set Host to: %s", self.data[CONF_HOST])
             self.data[CONF_PSK] = appliance_info["key"]
-        else:
+        elif self.data[CONF_MODE] == "AES":
             if CONF_HOST not in self.data:
                 self.data[CONF_HOST] = appliance_info["haId"]
                 _LOGGER.debug("Set Host to: %s", self.data[CONF_HOST])
             self.data[CONF_PSK] = appliance_info["key"]
             self.data[CONF_AES_IV] = appliance_info["iv"]
-        _LOGGER.debug("Set Keys for %s Appliance", self.data[CONF_MODE])
+        else:
+            msg = "Unsupported appliance encryption mode"
+            raise ValueError(msg)
+        if not isinstance(self.data[CONF_PSK], str) or not self.data[CONF_PSK]:
+            msg = "Missing appliance communication key"
+            raise ValueError(msg)
 
         if self.global_config:
             if self.global_config.override_host is not None:
@@ -180,12 +209,14 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
                 _LOGGER.debug("Found %s Appliances in Profile file", len(self.appliances))
 
-            except ParserError as exc:
+            except ParserError:
                 return self.async_abort(
                     reason="profile_file_parser_error",
-                    description_placeholders={"error": exc.args[0]},
+                    description_placeholders={
+                        "error": "invalid device description or feature mapping"
+                    },
                 )
-            except (KeyError, ValueError):
+            except (BadZipFile, OSError, LookupError, TypeError, ValueError, RuntimeError):
                 return self.async_abort(reason="invalid_profile_file")
 
             if not self.errors:
@@ -250,40 +281,45 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         """Test connection with Appliance."""
         _LOGGER.debug("Testing connection to %s Appliance", self.data[CONF_MODE])
         self.errors = {}
-        event = Event()
 
         appliance_profile = self.appliances[self.unique_id]
-        device_description = parse_device_description(
-            appliance_profile["device_description"],
-            appliance_profile["feature_mapping"],
-        )
+        try:
+            device_description = await self.hass.async_add_executor_job(
+                parse_device_description,
+                appliance_profile["device_description"],
+                appliance_profile["feature_mapping"],
+            )
+            appliance = HomeAppliance(
+                description=device_description,
+                host=self.data[CONF_HOST],
+                app_name="Homeassistant",
+                app_id=self.data[CONF_DEVICE_ID],
+                psk64=self.data[CONF_PSK],
+                iv64=self.data.get(CONF_AES_IV),
+            )
+        except ParserError:
+            return self.async_abort(
+                reason="profile_file_parser_error",
+                description_placeholders={"error": "invalid device description or feature mapping"},
+            )
+        except (LookupError, TypeError, ValueError):
+            return self.async_abort(reason="invalid_profile_file")
 
-        async def connection_callback(state: ConnectionState) -> None:
-            if state == ConnectionState.CONNECTED:
-                event.set()
-
-        appliance = HomeAppliance(
-            description=device_description,
-            host=self.data[CONF_HOST],
-            app_name="Homeassistant",
-            app_id=self.data[CONF_DEVICE_ID],
-            psk64=self.data[CONF_PSK],
-            iv64=self.data.get(CONF_AES_IV, None),
-            connection_callback=connection_callback,
-        )
         try:
             await appliance.connect()
-            await wait_for(event.wait(), timeout=20)
-            self.data[CONF_APPLIANCE_INFO] = appliance.info
-
-        except AuthenticationError as ex:
-            _LOGGER.debug("validate_config failed: %s", ex)
-            if self.data[CONF_MODE] == "TLS":
-                self.errors["base"] = "cannot_connect"
+            if appliance.connected:
+                self.data[CONF_APPLIANCE_INFO] = {
+                    field: appliance.info[field]
+                    for field in APPLIANCE_INFO_FIELDS
+                    if field in appliance.info
+                }
             else:
+                self.errors["base"] = "cannot_connect"
+        except AuthenticationError:
+            if self.data[CONF_MODE] != "TLS":
                 return self.async_abort(reason="auth_failed")
-        except (ConnectionFailedError, TimeoutError) as ex:
-            _LOGGER.debug("validate_config failed: %s", ex)
+            self.errors["base"] = "cannot_connect"
+        except (ClientError, HomeConnectError, OSError, LookupError, TypeError, ValueError):
             self.errors["base"] = "cannot_connect"
         finally:
             await appliance.close()
@@ -316,7 +352,15 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         if self.reauth_entry:
             return self.async_update_reload_and_abort(
                 self.reauth_entry,
-                data_updates=data,
+                data_updates={
+                    CONF_HOST: data[CONF_HOST],
+                    CONF_MANUAL_HOST: data.get(
+                        CONF_MANUAL_HOST, self.reauth_entry.data.get(CONF_MANUAL_HOST, False)
+                    ),
+                    CONF_MODE: data[CONF_MODE],
+                    CONF_PSK: data[CONF_PSK],
+                    CONF_AES_IV: data.get(CONF_AES_IV),
+                },
             )
         storage_dir = Path(self.hass.config.path(STORAGE_DIR, DOMAIN))
         try:
@@ -356,7 +400,11 @@ class HomeConnectConfigFlow(ConfigFlow, domain=DOMAIN):
         try:
             appliance_info = appliance["info"]
 
-            self.data[CONF_DEVICE_ID] = random.randbytes(4).hex()  # noqa: S311
+            self.data[CONF_DEVICE_ID] = (
+                self.reauth_entry.data[CONF_DEVICE_ID]
+                if self.reauth_entry
+                else random.randbytes(4).hex()  # noqa: S311
+            )
             self.data[CONF_NAME] = f"{appliance_info['brand']} {appliance_info['type']}"
             self.data[CONF_DESCRIPTION_FILENAME] = (
                 self.data[CONF_DEVICE_ID] + "/DeviceDescription.xml"

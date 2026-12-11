@@ -156,6 +156,8 @@ class LocalAppliance(HomeAppliance):
             async with self.callback_manager:
                 for resource in ("/ro/allDescriptionChanges", "/ro/allMandatoryValues"):
                     response = await self.session.send_sync(Message(resource=resource))
+                    if response.data is None:
+                        continue
                     if not isinstance(response.data, list):
                         msg = "Invalid appliance initialization response"
                         raise TypeError(msg)

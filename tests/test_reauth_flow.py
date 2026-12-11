@@ -232,7 +232,7 @@ async def test_reauth_invalid_config_parser(
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "profile_file_parser_error"
-    assert result["description_placeholders"] == {"error": "Test Error"}
+    assert result["description_placeholders"]["error"] != "Test Error"
     mock_setup_entry.assert_not_awaited()
 
 
