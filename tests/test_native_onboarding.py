@@ -105,6 +105,7 @@ def device_flow_setup(aioclient_mock: AiohttpClientMocker, monkeypatch: pytest.M
             "device_code": "synthetic-device-code",
             "user_code": "TEST-CODE",
             "verification_uri": "https://api.home-connect.com/security/oauth/device_verify",
+            "verification_uri_complete": "https://api.home-connect.com/security/oauth/device_verify?code=TEST-CODE",
             "expires_in": 600,
             "interval": 0.001,
         },
@@ -112,15 +113,9 @@ def device_flow_setup(aioclient_mock: AiohttpClientMocker, monkeypatch: pytest.M
 
 
 async def start_login(hass: HomeAssistant) -> dict:
-    """Exercise the normal menu, login confirmation and HA Device Flow progress."""
+    """Adding the integration opens provider authorization without a confirmation form."""
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    assert result["type"] is FlowResultType.MENU
-    assert result["menu_options"][0] == "login"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "login"}
-    )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert result["type"] is FlowResultType.SHOW_PROGRESS
+    assert result["type"] is FlowResultType.EXTERNAL_STEP
     assert result["step_id"] == "device_auth"
     return result
 
@@ -128,27 +123,23 @@ async def start_login(hass: HomeAssistant) -> dict:
 async def finish_login(hass: HomeAssistant, result: dict) -> dict:
     """Wait for owned authorization/download tasks through HA progress transitions."""
     for _ in range(8):
-        if result["type"] is FlowResultType.SHOW_PROGRESS:
+        if result["type"] in (FlowResultType.SHOW_PROGRESS, FlowResultType.EXTERNAL_STEP):
             flow = hass.config_entries.flow._progress[result["flow_id"]]
             task = flow._auth_task if result["step_id"] == "device_auth" else flow._download_task
             await task
-        elif result["type"] is not FlowResultType.SHOW_PROGRESS_DONE:
+        elif result["type"] not in (
+            FlowResultType.SHOW_PROGRESS_DONE,
+            FlowResultType.EXTERNAL_STEP_DONE,
+        ):
             return result
         result = await hass.config_entries.flow.async_configure(result["flow_id"])
     pytest.fail("Progress did not finish")
 
 
 async def test_login_needs_no_client_configuration(hass: HomeAssistant) -> None:
-    """The installed integration starts Device Flow without any credential configuration."""
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "login"}
-    )
-    assert result["step_id"] == "login"
-    assert not result["data_schema"].schema
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert result["type"] is FlowResultType.SHOW_PROGRESS
-    assert result["step_id"] == "device_auth"
+    """Adding the installed integration directly opens sign-in without a Submit step."""
+    result = await start_login(hass)
+    assert "data_schema" not in result
     hass.config_entries.flow.async_abort(result["flow_id"])
     await hass.async_block_till_done()
 
@@ -483,7 +474,6 @@ async def test_native_reauth_preserves_entry_and_profile_references(
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "login"}
     )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     result = await finish_login(hass, result)
     assert result["reason"] == "reauth_successful"
     assert entry.unique_id == "synthetic-1"

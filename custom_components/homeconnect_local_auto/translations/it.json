@@ -18,6 +18,10 @@
         "data": {
           "host": "Nome Host / Indirizzo IP"
         }
+      },
+      "device_auth": {
+        "title": "Accedi a Home Connect",
+        "description": "Completa l’accesso e il consenso nella pagina Home Connect. Home Assistant prosegue automaticamente. Se la pagina non si apre, usa il pulsante qui sotto."
       }
     },
     "error": {
@@ -31,6 +35,12 @@
       "profile_file_parser_error": "Il Profile File non è valido: {error}",
       "appliance_not_in_profile_file": "Il Profile File non contiene un profilo per questo appareccho",
       "all_setup": "Tutti gli apparecchi in questo Profile File sono già impostati"
+    },
+    "progress": {
+      "authorize_device": "[**Accedi a Home Connect**]({verification_uri_complete})\n\nCompleta l’accesso e il consenso. Home Assistant prosegue automaticamente, senza inserire codici o ulteriori conferme."
+    },
+    "device_auth": {
+      "description": "Completa l’accesso e il consenso nella pagina Home Connect. Home Assistant prosegue automaticamente. Se la pagina non si apre, usa il pulsante qui sotto."
     }
   },
   "entity": {

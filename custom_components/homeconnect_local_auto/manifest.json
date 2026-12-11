@@ -22,7 +22,7 @@
   "requirements": [
     "homeconnect-websocket==1.5.5"
   ],
-  "version": "0.1.0-dev.4",
+  "version": "0.1.0-dev.5",
   "zeroconf": [
     "_homeconnect._tcp.local."
   ]

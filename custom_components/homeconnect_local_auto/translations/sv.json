@@ -18,6 +18,10 @@
         "data": {
           "host": "Värd / IP‑adress"
         }
+      },
+      "device_auth": {
+        "title": "Logga in på Home Connect",
+        "description": "Slutför inloggning och samtycke på Home Connect-sidan. Home Assistant fortsätter automatiskt. Använd knappen nedan om sidan inte öppnas."
       }
     },
     "error": {
@@ -31,6 +35,12 @@
       "profile_file_parser_error": "Profilfilen är ogiltig: {error}",
       "appliance_not_in_profile_file": "Profilfilen innehåller ingen profil för denna apparat",
       "all_setup": "Alla apparater i denna profilfil är redan konfigurerade"
+    },
+    "progress": {
+      "authorize_device": "[**Logga in på Home Connect**]({verification_uri_complete})\n\nSlutför inloggning och samtycke. Home Assistant fortsätter automatiskt utan kodinmatning eller extra bekräftelse."
+    },
+    "device_auth": {
+      "description": "Slutför inloggning och samtycke på Home Connect-sidan. Home Assistant fortsätter automatiskt. Använd knappen nedan om sidan inte öppnas."
     }
   },
   "entity": {

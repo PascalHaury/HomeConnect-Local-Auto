@@ -79,10 +79,7 @@ class DeviceAuthorization:
             or not _verification_uri(result.get("verification_uri"))
             or not _positive_number(result.get("expires_in"))
             or not _positive_number(interval)
-            or (
-                "verification_uri_complete" in result
-                and not _verification_uri(result["verification_uri_complete"])
-            )
+            or not _verification_uri(result.get("verification_uri_complete"))
         ):
             msg = "invalid_response"
             raise CloudError(msg, "authorization")
@@ -90,8 +87,7 @@ class DeviceAuthorization:
         self._deadline = started + min(result["expires_in"], AUTH_LIFETIME)
         self._interval = interval
         return {
-            "verification_uri": result["verification_uri"],
-            "user_code": result["user_code"],
+            "verification_uri_complete": result["verification_uri_complete"],
         }
 
     async def poll(self) -> str:

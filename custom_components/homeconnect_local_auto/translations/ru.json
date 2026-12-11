@@ -18,6 +18,10 @@
         "data": {
           "host": "Хост / IP-адрес"
         }
+      },
+      "device_auth": {
+        "title": "Войти в Home Connect",
+        "description": "Войдите и подтвердите доступ на странице Home Connect. Home Assistant продолжит автоматически. Если страница не открылась, нажмите кнопку ниже."
       }
     },
     "error": {
@@ -31,6 +35,12 @@
       "profile_file_parser_error": "Неверный файл профиля: {error}",
       "appliance_not_in_profile_file": "Файл профиля не содержит данных для этого устройства",
       "all_setup": "Все устройства в этом файле профиля уже настроены"
+    },
+    "progress": {
+      "authorize_device": "[**Войти в Home Connect**]({verification_uri_complete})\n\nВойдите и подтвердите доступ. Home Assistant продолжит автоматически, без ввода кода и дополнительных подтверждений."
+    },
+    "device_auth": {
+      "description": "Войдите и подтвердите доступ на странице Home Connect. Home Assistant продолжит автоматически. Если страница не открылась, нажмите кнопку ниже."
     }
   },
   "entity": {

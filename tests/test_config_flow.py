@@ -51,7 +51,9 @@ async def test_user_init(
     appliance = MockAppliance(MOCK_TLS_DEVICE_INFO)
     monkeypatch.setattr(config_flow, "HomeAppliance", appliance)
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -107,7 +109,9 @@ async def test_user_tls(
     randbytes.return_value = bytes.fromhex("01020304")
     monkeypatch.setattr(config_flow.random, "randbytes", randbytes)
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -193,7 +197,9 @@ async def test_user_aes(
     randbytes.return_value = bytes.fromhex("01020304")
     monkeypatch.setattr(config_flow.random, "randbytes", randbytes)
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -275,7 +281,9 @@ async def test_user_select_device(
     )
     mock_config.add_to_hass(hass)
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -338,7 +346,9 @@ async def test_user_select_device_one(
     )
     mock_config.add_to_hass(hass)
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -397,7 +407,9 @@ async def test_user_select_device_ignore(
     )
     mock_config.add_to_hass(hass)
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -452,7 +464,9 @@ async def test_user_set_host(
     randbytes.return_value = bytes.fromhex("01020304")
     monkeypatch.setattr(config_flow.random, "randbytes", randbytes)
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -547,7 +561,9 @@ async def test_user_auth_failed_ssl_error(
 
     appliance._connect.side_effect = AuthenticationError()
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -588,7 +604,9 @@ async def test_user_connection_failed_timeout(
     monkeypatch.setattr(config_flow, "HomeAppliance", appliance)
     appliance._connect.side_effect = TimeoutError()
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -629,7 +647,9 @@ async def test_user_connection_failed_connection_error(
     monkeypatch.setattr(config_flow, "HomeAppliance", appliance)
     appliance._connect.side_effect = ConnectionFailedError()
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -666,7 +686,9 @@ async def test_user_invalid_config_parser(
     """Test a config flow with error in config parser."""
     mock_process_profile_file.side_effect = ParserError("Test Error")
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -692,7 +714,9 @@ async def test_user_invalid_profile_no_info(
     """Test a reauthentication flow with no profile info."""
     mock_process_profile_file.return_value[MOCK_AES_DEVICE_ID] = {}
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -709,7 +733,9 @@ async def test_user_invalid_profile_no_info(
     assert result["reason"] == "invalid_profile_file"
     mock_setup_entry.assert_not_awaited()
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -735,7 +761,9 @@ async def test_user_invalid_profile_info(
     """Test a reauthentication flow with invalid info."""
     mock_process_profile_file.return_value[MOCK_AES_DEVICE_ID]["info"].pop("key")
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
@@ -785,7 +813,9 @@ async def test_user_select_all_setup(
     )
     mock_config.add_to_hass(hass)
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER, "show_advanced_options": True}
+    )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(

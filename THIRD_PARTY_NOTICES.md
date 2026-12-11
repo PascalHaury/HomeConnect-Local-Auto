@@ -27,3 +27,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 The openHAB binding is EPL-2.0 and was inspected for comparison only. No openHAB source was incorporated. The original Home Connect Local MIT notice remains in [LICENSE](LICENSE).
+
+Home Assistant frontend (Apache-2.0) is inspected and exercised read-only by the developer-only authorization UI validator. No frontend source or custom frontend code is included in this integration. See [UI validation](docs/validation-authorization-ui.md).

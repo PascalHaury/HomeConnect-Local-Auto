@@ -27,10 +27,6 @@
           "upload": "Advanced: import an existing profile ZIP"
         }
       },
-      "login": {
-        "title": "Sign in to Home Connect (EU)",
-        "description": "Continue to receive a sign-in link and code. Use your normal Home Connect account in the provider browser page. No developer registration or client secret is needed. Disable the original integration entry for each appliance before continuing."
-      },
       "cloud_devices": {
         "title": "Select appliances",
         "description": "Profiles and local keys have been retrieved. Select one or more appliances. {failed} profile requests could not be completed; those appliances can be retried in a later setup. Disable the original integration entries before connecting.",
@@ -48,8 +44,8 @@
         }
       },
       "device_auth": {
-        "title": "Authorize HomeConnect-Local-Auto",
-        "description": "Open [Home Connect sign-in]({verification_uri}) and enter code **{user_code}**. Confirm that the code matches, sign in and approve access. Home Assistant checks automatically. This attempt expires within 10 minutes."
+        "title": "Bei Home Connect anmelden",
+        "description": "Schließe Anmeldung und Zustimmung auf der Home-Connect-Seite ab. Home Assistant fährt automatisch fort. Falls die Seite nicht geöffnet wurde, verwende die Schaltfläche unten."
       }
     },
     "error": {
@@ -80,10 +76,13 @@
     },
     "progress": {
       "download_profiles": "Retrieving appliance profiles and local keys",
-      "authorize_device": "Waiting for Home Connect authorization"
+      "authorize_device": "[**Bei Home Connect anmelden**]({verification_uri_complete})\n\nMelde dich bei Home Connect an und bestätige den Zugriff. Home Assistant fährt automatisch fort; eine Codeeingabe oder weitere Bestätigung ist nicht nötig."
     },
     "create_entry": {
       "native_complete": "{configured} appliance entries added. {failed} operations failed or were skipped; affected appliances can be retried later."
+    },
+    "device_auth": {
+      "description": "Schließe Anmeldung und Zustimmung auf der Home-Connect-Seite ab. Home Assistant fährt automatisch fort. Falls die Seite nicht geöffnet wurde, verwende die Schaltfläche unten."
     }
   },
   "entity": {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -10,7 +11,7 @@ import voluptuous as vol
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigFlow
 from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.core import callback
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, UnknownFlow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
@@ -42,6 +43,7 @@ class NativeOnboarding(ConfigFlow):
         self._region = "EU"
         self._authorization: DeviceAuthorization | None = None
         self._auth_task: asyncio.Task | None = None
+        self._auth_finished = False
         self._login_display: dict[str, str] = {}
         self._access_token = ""
         self._native = False
@@ -85,32 +87,27 @@ class NativeOnboarding(ConfigFlow):
 
     async def async_step_login(self, user_input: dict | None = None) -> ConfigFlowResult:
         """Start the EU workflow verified by the project's private production PoC."""
-        if user_input is not None:
-            self._native = True
-            self._discovered_id = self.unique_id
-            self._discovered_host = self.data.get(CONF_HOST)
-            authorization = DeviceAuthorization(async_get_clientsession(self.hass))
-            self._authorization = authorization
-            try:
-                self._login_display = await authorization.start()
-            except CloudError as error:
-                self._drop_auth()
-                return self.async_abort(reason=error.reason)
-            if self._closed:
-                self._drop_auth()
-                return self.async_abort(reason="auth_cancelled")
+        self._native = True
+        self._discovered_id = self.unique_id
+        self._discovered_host = self.data.get(CONF_HOST)
+        authorization = DeviceAuthorization(async_get_clientsession(self.hass))
+        self._authorization = authorization
+        try:
+            self._login_display = await authorization.start()
+        except CloudError as error:
+            self._drop_auth()
+            return self.async_abort(reason=error.reason)
+        if self._closed:
+            self._drop_auth()
+            return self.async_abort(reason="auth_cancelled")
 
-            @callback
-            def expire(_now: Any) -> None:
-                if not self._closed:
-                    self.hass.config_entries.flow.async_abort(self.flow_id)
+        @callback
+        def expire(_now: Any) -> None:
+            if not self._closed:
+                self.hass.config_entries.flow.async_abort(self.flow_id)
 
-            self._expiry_cancel = async_call_later(self.hass, AUTH_LIFETIME, expire)
-            return await self.async_step_device_auth()
-        return self.async_show_form(
-            step_id="login",
-            data_schema=vol.Schema({}),
-        )
+        self._expiry_cancel = async_call_later(self.hass, AUTH_LIFETIME, expire)
+        return await self.async_step_device_auth()
 
     async def _poll_authorization(self) -> None:
         try:
@@ -121,26 +118,30 @@ class NativeOnboarding(ConfigFlow):
             if self._authorization:
                 self._authorization.clear()
             self._authorization = None
+        if not self._closed:
+            self._auth_finished = True
+            # Complete the external step before HA notifies its frontend. The
+            # frontend then fetches the next step without a confirmation POST.
+            with suppress(UnknownFlow):
+                await self.hass.config_entries.flow.async_configure(self.flow_id)
 
     async def async_step_device_auth(self, user_input: dict | None = None) -> ConfigFlowResult:
-        """Display provider URL and code while an owned task polls automatically."""
+        """Open the complete provider URL through HA's native external-step UI."""
         if self._auth_task is None:
             self._auth_task = self.hass.async_create_task(
                 self._poll_authorization(), f"{DOMAIN} device authorization"
             )
-        if not self._auth_task.done():
-            return self.async_show_progress(
+        if not self._auth_finished:
+            return self.async_external_step(
                 step_id="device_auth",
-                progress_action="authorize_device",
+                url=self._login_display["verification_uri_complete"],
                 description_placeholders=self._login_display,
-                progress_task=self._auth_task,
             )
-        self._auth_task.result()
         self._login_display = {}
         if self._last_cloud_error:
             self._native_abort_reason = self._last_cloud_error
-            return self.async_show_progress_done(next_step_id="native_error")
-        return self.async_show_progress_done(next_step_id="creation")
+            return self.async_external_step_done(next_step_id="native_error")
+        return self.async_external_step_done(next_step_id="creation")
 
     async def _download_profiles(self) -> dict[str, ProfileData]:
         profiles = {}

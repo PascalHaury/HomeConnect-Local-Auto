@@ -18,6 +18,10 @@
         "data": {
           "host": "Vert / IP-adresse"
         }
+      },
+      "device_auth": {
+        "title": "Logg inn på Home Connect",
+        "description": "Fullfør innlogging og samtykke på Home Connect-siden. Home Assistant fortsetter automatisk. Bruk knappen nedenfor hvis siden ikke åpnes."
       }
     },
     "error": {
@@ -31,6 +35,12 @@
       "profile_file_parser_error": "Profilfilen er ugyldig: {error}",
       "appliance_not_in_profile_file": "Profilfilen inneholder ikke profil for dette apparatet",
       "all_setup": "Alle apparater i denne profilfilen er allerede satt opp"
+    },
+    "progress": {
+      "authorize_device": "[**Logg inn på Home Connect**]({verification_uri_complete})\n\nFullfør innlogging og samtykke. Home Assistant fortsetter automatisk uten inntasting av kode eller ekstra bekreftelse."
+    },
+    "device_auth": {
+      "description": "Fullfør innlogging og samtykke på Home Connect-siden. Home Assistant fortsetter automatisk. Bruk knappen nedenfor hvis siden ikke åpnes."
     }
   },
   "entity": {

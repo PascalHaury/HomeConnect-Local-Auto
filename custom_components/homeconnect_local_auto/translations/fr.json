@@ -18,6 +18,10 @@
         "data": {
           "host": "Hôte / Adresse IP"
         }
+      },
+      "device_auth": {
+        "title": "Se connecter à Home Connect",
+        "description": "Connectez-vous et autorisez l’accès sur la page Home Connect. Home Assistant poursuit automatiquement. Si la page ne s’ouvre pas, utilisez le bouton ci-dessous."
       }
     },
     "error": {
@@ -31,6 +35,12 @@
       "profile_file_parser_error": "Le fichier de profil est invalide : {error}",
       "appliance_not_in_profile_file": "Le fichier ne contient pas de profil pour cet appareil",
       "all_setup": "Tous les appareils contenus dans le fichier sont déjà configurés"
+    },
+    "progress": {
+      "authorize_device": "[**Se connecter à Home Connect**]({verification_uri_complete})\n\nConnectez-vous et autorisez l’accès. Home Assistant poursuit automatiquement, sans saisie de code ni confirmation supplémentaire."
+    },
+    "device_auth": {
+      "description": "Connectez-vous et autorisez l’accès sur la page Home Connect. Home Assistant poursuit automatiquement. Si la page ne s’ouvre pas, utilisez le bouton ci-dessous."
     }
   },
   "entity": {

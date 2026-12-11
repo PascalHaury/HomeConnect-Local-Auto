@@ -17,7 +17,7 @@ import voluptuous as vol
 from aiohttp import ClientError
 from homeassistant.components import zeroconf
 from homeassistant.components.file_upload import process_uploaded_file
-from homeassistant.config_entries import SOURCE_IGNORE
+from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_USER
 from homeassistant.const import (
     CONF_DEVICE,
     CONF_DEVICE_ID,
@@ -238,6 +238,8 @@ class HomeConnectConfigFlow(NativeOnboarding, domain=DOMAIN):
         """Handle a flow initialized by the user."""
         _LOGGER.debug("Config flow initialized by user")
         self.global_config = self.hass.data.get(HC_KEY)
+        if self.source == SOURCE_USER and not self.context.get("show_advanced_options"):
+            return await self.async_step_login()
         return self.async_show_menu(step_id="user", menu_options=["login", "upload"])
 
     async def async_step_upload(self, user_input: dict[str, Any] | None = None) -> FlowResult:

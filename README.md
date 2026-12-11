@@ -11,7 +11,7 @@ HomeConnect-Local-Auto is an independent Home Assistant integration for Bosch, S
 
 The project focuses on reliability, straightforward setup and maintainable software — without additional containers, MQTT bridges or background services.
 
-> **Development preview (`0.1.0-dev.4`):** Secretless Device Flow, appliance enumeration, TLS key retrieval and IDDF retrieval were verified by the owner against Home Connect EU production using this project's own registered client. This build integrates that workflow with automatic polling and multi-appliance setup. **Public Client ID distribution approval is pending:** the self-contained implementation is prepared locally and must not be published until the owner confirms provider distribution approval. Additional user accounts and physical appliance/endurance validation remain release gates. See [Device Flow status](docs/native-onboarding.md).
+> **Development preview (`0.1.0-dev.5`):** Secretless Device Flow, appliance enumeration, TLS key retrieval and IDDF retrieval were verified by the owner against Home Connect EU production using this project's own registered client. This build integrates that workflow with automatic polling and multi-appliance setup. **Public Client ID distribution approval is pending:** the self-contained implementation is prepared locally and must not be published until the owner confirms provider distribution approval. Additional user accounts and physical appliance/endurance validation remain release gates. See [Device Flow status](docs/native-onboarding.md).
 
 ## Features
 
@@ -45,9 +45,9 @@ Older Home Assistant versions:
 
 Open **Settings > Devices & services > Add integration**, select **HomeConnect-Local-Auto**, then sign in.
 
-Pair your appliances with your regular Home Connect account. Choose **Sign in to Home Connect (EU)** and continue. Open the provider link displayed by Home Assistant, enter the displayed code, confirm the matching code and sign in normally. MFA, CAPTCHA and consent stay on the provider page.
+Pair your appliances with your regular Home Connect account. Adding the integration opens Home Connect sign-in through Home Assistant’s native browser navigation. If your browser blocks it, use the prominent **Open website** button. The complete link already includes the authorization code; do not copy URLs or enter codes. Sign in normally and approve provider consent. MFA and CAPTCHA stay on the provider page.
 
-Home Assistant polls automatically while you sign in, then retrieves appliance profiles and local communication keys. No client secret, developer registration, copied redirect URL, external downloader or additional service is required. Only the EU production account workflow is verified. The installed integration includes its registered public application identifier. No client configuration is required.
+Home Assistant detects authorization automatically, retrieves appliance profiles and local communication keys, then shows appliance selection without another Submit or confirmation step. No client secret, developer registration, copied redirect URL, external downloader or additional service is required. Only the EU production account workflow is verified. The installed integration includes its registered public application identifier. No client configuration is required.
 
 ### 3. Add your appliances
 

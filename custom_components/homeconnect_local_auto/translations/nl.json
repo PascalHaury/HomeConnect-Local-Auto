@@ -18,6 +18,10 @@
         "data": {
           "host": "Host / IP-adres"
         }
+      },
+      "device_auth": {
+        "title": "Aanmelden bij Home Connect",
+        "description": "Meld je aan en geef toestemming op de Home Connect-pagina. Home Assistant gaat automatisch verder. Gebruik de knop hieronder als de pagina niet opent."
       }
     },
     "error": {
@@ -31,6 +35,12 @@
       "profile_file_parser_error": "Profielbestand is onjuist: {error}",
       "appliance_not_in_profile_file": "Profielbestand bevat geen profiel voor dit apparaat",
       "all_setup": "Alle apparaten in dit profielbestand zijn al ingesteld"
+    },
+    "progress": {
+      "authorize_device": "[**Aanmelden bij Home Connect**]({verification_uri_complete})\n\nMeld je aan en geef toestemming. Home Assistant gaat automatisch verder; je hoeft geen code in te voeren of opnieuw te bevestigen."
+    },
+    "device_auth": {
+      "description": "Meld je aan en geef toestemming op de Home Connect-pagina. Home Assistant gaat automatisch verder. Gebruik de knop hieronder als de pagina niet opent."
     }
   },
   "entity": {

@@ -46,7 +46,10 @@ async def test_device_flow_wire_contract_and_privacy(
     )
     mock_assets(aioclient_mock)
     result = await start_login(hass)
-    assert result["description_placeholders"]["user_code"] == "TEST-CODE"
+    assert result["url"] == DEVICE_RESPONSE["verification_uri_complete"]
+    assert result["description_placeholders"] == {
+        "verification_uri_complete": DEVICE_RESPONSE["verification_uri_complete"]
+    }
     flow = hass.config_entries.flow._progress[result["flow_id"]]
     result = await finish_login(hass, result)
     assert result["step_id"] == "cloud_devices"
@@ -81,6 +84,8 @@ async def test_device_flow_wire_contract_and_privacy(
         ("verification_uri", "https://user:password@example.com/verify"),
         ("verification_uri", "https://example.com/)[unsafe](x"),
         ("verification_uri_complete", "javascript:alert(1)"),
+        ("verification_uri_complete", None),
+        ("verification_uri_complete", ""),
         ("expires_in", 0),
         ("expires_in", True),
         ("expires_in", float("inf")),

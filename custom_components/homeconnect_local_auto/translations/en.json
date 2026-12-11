@@ -34,10 +34,6 @@
           "upload": "Advanced: import an existing profile ZIP"
         }
       },
-      "login": {
-        "title": "Sign in to Home Connect (EU)",
-        "description": "Continue to receive a sign-in link and code. Use your normal Home Connect account in the provider browser page. No developer registration or client secret is needed. Disable the original integration entry for each appliance before continuing."
-      },
       "cloud_devices": {
         "title": "Select appliances",
         "description": "Profiles and local keys have been retrieved. Select one or more appliances. {failed} profile requests could not be completed; those appliances can be retried in a later setup. Disable the original integration entries before connecting.",
@@ -55,8 +51,8 @@
         }
       },
       "device_auth": {
-        "title": "Authorize HomeConnect-Local-Auto",
-        "description": "Open [Home Connect sign-in]({verification_uri}) and enter code **{user_code}**. Confirm that the code matches, sign in and approve access. Home Assistant checks automatically. This attempt expires within 10 minutes."
+        "title": "Sign in to Home Connect",
+        "description": "Complete sign-in and consent in the Home Connect page. Home Assistant continues automatically. If the page did not open, use the button below."
       }
     },
     "error": {
@@ -90,10 +86,13 @@
     },
     "progress": {
       "download_profiles": "Retrieving appliance profiles and local keys",
-      "authorize_device": "Waiting for Home Connect authorization"
+      "authorize_device": "[**Sign in to Home Connect**]({verification_uri_complete})\n\nComplete provider login and consent. Home Assistant continues automatically; no code entry or Submit step is needed."
     },
     "create_entry": {
       "native_complete": "{configured} appliance entries added. {failed} operations failed or were skipped; affected appliances can be retried later."
+    },
+    "device_auth": {
+      "description": "Complete sign-in and consent in the Home Connect page. Home Assistant continues automatically. If the page did not open, use the button below."
     }
   },
   "entity": {
