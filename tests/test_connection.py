@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import ssl
+from base64 import urlsafe_b64encode
 from typing import TYPE_CHECKING
 
 import pytest
-from aiohttp import web
+from aiohttp import ClientError, web
 from custom_components.homeconnect_ws import connection
 from homeconnect_websocket import hc_socket
 from homeconnect_websocket.errors import DisconnectedError
@@ -21,8 +23,21 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.usefixtures("socket_enabled")
 
 
+@pytest.fixture
+def local_tls_psk() -> tuple[ssl.SSLContext, str]:
+    """Build a TLS PSK endpoint using synthetic key material."""
+    key = b"synthetic-websocket-test-key"
+    ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ssl_context.maximum_version = ssl.TLSVersion.TLSv1_2
+    ssl_context.set_ciphers("PSK")
+    ssl_context.set_psk_server_callback(lambda _: key)
+    return ssl_context, urlsafe_b64encode(key).decode()
+
+
 async def test_protocol_initialize_request_and_remote_close(  # noqa: PLR0915
-    aiohttp_server: AiohttpServer, monkeypatch: pytest.MonkeyPatch
+    aiohttp_server: AiohttpServer,
+    monkeypatch: pytest.MonkeyPatch,
+    local_tls_psk: tuple[ssl.SSLContext, str],
 ) -> None:
     """Initialize on the real protocol path and release an in-flight request on close."""
     pending_request = asyncio.Event()
@@ -73,14 +88,19 @@ async def test_protocol_initialize_request_and_remote_close(  # noqa: PLR0915
 
     app = web.Application()
     app.router.add_get("/homeconnect", handle)
-    server = await aiohttp_server(app)
+    ssl_context, psk64 = local_tls_psk
+    server = await aiohttp_server(app, ssl=ssl_context)
 
     def ws_url(_host: str, **_kwargs: bool) -> URL:
-        return server.make_url("/homeconnect").with_scheme("ws")
+        return server.make_url("/homeconnect").with_scheme("wss")
 
     monkeypatch.setattr(hc_socket, "_make_url", ws_url)
     appliance = connection.LocalAppliance(
-        description=DEVICE_DESCRIPTION, host="localhost", app_name="test", app_id="test", psk64=""
+        description=DEVICE_DESCRIPTION,
+        host="localhost",
+        app_name="test",
+        app_id="test",
+        psk64=psk64,
     )
     try:
         async with asyncio.timeout(3):
@@ -145,3 +165,37 @@ async def test_websocket_upgrade_timeout_closes_resources(
         release.set()
         await appliance.close()
     assert appliance._http.closed
+
+
+async def test_local_websocket_refuses_redirect(
+    aiohttp_server: AiohttpServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unexpected HTTP response cannot move local traffic to another URL."""
+    redirected = False
+
+    async def redirect(_request: web.Request) -> web.Response:
+        return web.Response(status=302, headers={"Location": "/other"})
+
+    async def other(_request: web.Request) -> web.Response:
+        nonlocal redirected
+        redirected = True
+        return web.Response(status=500)
+
+    app = web.Application()
+    app.router.add_get("/homeconnect", redirect)
+    app.router.add_get("/other", other)
+    server = await aiohttp_server(app)
+
+    def ws_url(_host: str, **_kwargs: bool) -> URL:
+        return server.make_url("/homeconnect").with_scheme("ws")
+
+    monkeypatch.setattr(hc_socket, "_make_url", ws_url)
+    appliance = connection.LocalAppliance(
+        description=DEVICE_DESCRIPTION, host="localhost", app_name="test", app_id="test", psk64=""
+    )
+    try:
+        with pytest.raises(ClientError, match="returned a redirect"):
+            await appliance.connect()
+        assert not redirected
+    finally:
+        await appliance.close()

@@ -8,14 +8,14 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from custom_components import homeconnect_ws
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeconnect_websocket.testutils import MockAppliance
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from .const import CONFIG_ENTRIES, DEVICE_DESCRIPTION
+from .const import CONFIG_ENTRIES, DEVICE_DESCRIPTION, DOMAIN
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 
 @pytest.mark.parametrize(("config_entry"), CONFIG_ENTRIES)
@@ -78,3 +78,27 @@ async def test_remove_entry(
     if config_entry.version == 1:
         unlink_mock.assert_not_called()
         rmdir_mock.assert_not_called()
+
+
+async def test_disable_and_enable_replaces_owned_worker(
+    hass: HomeAssistant, mock_appliance: MockAppliance
+) -> None:
+    """Disable cancels the existing worker. Enable starts one new worker."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, version=1, unique_id="synthetic", data=CONFIG_ENTRIES[0].data
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    initial_worker = entry.runtime_data.coordinator._worker
+
+    assert await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    assert initial_worker.cancelled()
+    assert entry.state is ConfigEntryState.NOT_LOADED
+
+    assert await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
+    worker = entry.runtime_data.coordinator._worker
+    assert worker is not initial_worker
+    assert not worker.done()
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert worker.cancelled()

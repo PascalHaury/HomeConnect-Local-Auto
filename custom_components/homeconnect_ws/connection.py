@@ -6,15 +6,17 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
-from aiohttp import ClientError, ClientSession, ClientTimeout
+from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, TraceConfig
 from homeconnect_websocket import ConnectionState, HomeAppliance
 from homeconnect_websocket.errors import HCConnectionError, NotConnectedError
 from homeconnect_websocket.message import Message
 from homeconnect_websocket.session import HCSession
 
 if TYPE_CHECKING:
+    from types import SimpleNamespace
     from typing import Any
 
+    from aiohttp import TraceRequestRedirectParams
     from homeconnect_websocket import DeviceDescription
 
 CONNECT_TIMEOUT = 10
@@ -27,6 +29,15 @@ _PROTOCOL_LOGGER = logging.getLogger(f"{__name__}.protocol")
 _PROTOCOL_LOGGER.setLevel(logging.CRITICAL + 1)
 _PROTOCOL_LOGGER.addHandler(logging.NullHandler())
 _PROTOCOL_LOGGER.propagate = False
+
+
+async def _reject_redirect(
+    _session: ClientSession, _context: SimpleNamespace, params: TraceRequestRedirectParams
+) -> None:
+    """Keep local connections at the configured address."""
+    params.response.close()
+    msg = "Appliance WebSocket returned a redirect"
+    raise ClientError(msg)
 
 
 class LocalSession(HCSession):
@@ -129,8 +140,12 @@ class LocalAppliance(HomeAppliance):
             logger=_PROTOCOL_LOGGER,
             reconect=False,
         )
+        trace = TraceConfig()
+        trace.on_request_redirect.append(_reject_redirect)
         self._http = ClientSession(
-            timeout=ClientTimeout(total=CONNECT_TIMEOUT, connect=CONNECT_TIMEOUT)
+            timeout=ClientTimeout(total=CONNECT_TIMEOUT, connect=CONNECT_TIMEOUT),
+            trace_configs=[trace],
+            cookie_jar=DummyCookieJar(),
         )
         self.session = LocalSession(
             host,
