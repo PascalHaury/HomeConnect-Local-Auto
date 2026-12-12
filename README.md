@@ -18,7 +18,7 @@
 [![CI](https://github.com/PascalHaury/HomeConnect-Local-Auto/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/PascalHaury/HomeConnect-Local-Auto/actions/workflows/ci.yaml)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.4%2B-41BDF5)](https://www.home-assistant.io/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)](ROADMAP.md)
+[![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)](https://github.com/PascalHaury/HomeConnect-Local-Auto/issues)
 [![Based on Home Connect Local](https://img.shields.io/badge/based%20on-Home%20Connect%20Local-blue)](https://github.com/chris-mc1/homeconnect_local_hass)
 
 ## About
@@ -236,8 +236,6 @@ version and network configuration cannot currently be guaranteed.
 Public distribution approval for the bundled Home Connect
 application identifier remains an open release requirement.
 
-See the [roadmap](ROADMAP.md) for current development priorities
-and outstanding validation work.
 
 ## Development
 
@@ -274,11 +272,6 @@ with every physical appliance or network environment.
 ### Development Resources
 
 - [Releases](https://github.com/PascalHaury/HomeConnect-Local-Auto/releases)
-- [Changelog](CHANGELOG.md)
-- [Roadmap](ROADMAP.md)
-- [Hardware validation](docs/hardware-validation.md)
-- [Native onboarding](docs/native-onboarding.md)
-- [Connection stability validation](docs/validation-connection-stability.md)
 
 ## AI-Assisted Development
 

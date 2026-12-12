@@ -96,7 +96,7 @@ def test_client_identity_is_self_contained() -> None:
 
 @pytest.mark.parametrize(
     "document",
-    ["README.md", "docs/migration.md", "docs/native-onboarding.md", "docs/development-release.md"],
+    ["README.md", "docs/migration.md"],
 )
 def test_repository_installation_redirects(document: str) -> None:
     """Marketplace and legacy HACS can add a previously unregistered repository."""

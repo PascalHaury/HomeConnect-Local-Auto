@@ -21,3 +21,15 @@ config/*
 
 # Isolated local development config, storage, environment and logs
 /.local-dev/
+
+# Internal AI-assisted development artifacts
+AGENTS.md
+/.codex/
+/.claude/
+/.agents/
+/docs/audit.md
+/docs/development-release.md
+/docs/validation-*.md
+/docs/hardware-validation.md
+/docs/native-onboarding.md
+/docs/independent-domain.md

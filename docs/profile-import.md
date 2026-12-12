@@ -2,7 +2,7 @@
 
 This guide belongs to [PascalHaury/HomeConnect-Local-Auto](https://github.com/PascalHaury/HomeConnect-Local-Auto). Install this integration from that repository; see [installation and rollback](migration.md).
 
-Native account login and automatic retrieval are the intended primary workflow. The implementation is integrated but currently requires project-level provider authorization that has not been issued; see [native onboarding status](native-onboarding.md). End users must not register developer applications. This advanced fallback is for users who already possess valid private openHAB-format exports; it is not a mandatory native setup step. Reuse an existing ZIP without moving or modifying the original integration's stored files.
+Native account login and automatic retrieval are the intended primary workflow. The implementation is integrated but currently requires project-level provider authorization that has not been issued. End users must not register developer applications. This advanced fallback is for users who already possess valid private openHAB-format exports; it is not a mandatory native setup step. Reuse an existing ZIP without moving or modifying the original integration's stored files.
 
 If you independently choose to obtain a fallback export, the [Home Connect Profile Downloader](https://github.com/bruestel/homeconnect-profile-downloader) is an external utility maintained in a separate repository. Its link is specifically an external-tool reference, not this integration's installation or support destination. Its openHAB export format is compatible with the advanced import path. Native onboarding does not require installing this utility or generating an intermediate export ZIP.
 
