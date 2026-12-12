@@ -48,23 +48,23 @@ async def test_lifecycle_record_retention_and_removal(hass: HomeAssistant) -> No
         stored_host="192.0.2.1",
         advertised_host="2001:db8::1",
         advertised_hosts=["192.0.2.1", "2001:db8::1"],
-        manual=False,
+        decision="alternate_cached",
         connected=True,
-        loaded=True,
     )
+    health.address_recovered()
     changed_at = health.last_address_change_at
     health.discovery(
         stored_host="2001:db8::1",
         advertised_host="2001:db8::1",
         advertised_hosts=["2001:db8::1"],
-        manual=False,
+        decision="unchanged",
         connected=None,
-        loaded=False,
     )
     assert lifecycle(hass, "synthetic-entry") is health
-    assert health.discovery_reload_requests == 1
+    assert health.discovery_reload_requests == 0
+    assert health.discovery_address_changes == 1
     assert health.last_address_change_at == changed_at
-    assert health.last_reload_requested_while_connected is True
+    assert health.last_reload_requested_while_connected is None
     assert "192.0.2" not in json.dumps(health.snapshot())
     assert "2001:db8" not in json.dumps(health.snapshot())
     forget_lifecycle(hass, "synthetic-entry")

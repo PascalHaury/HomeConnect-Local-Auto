@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from functools import partial
 from typing import TYPE_CHECKING
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, TraceConfig
@@ -147,17 +148,22 @@ class LocalAppliance(HomeAppliance):
             trace_configs=[trace],
             cookie_jar=DummyCookieJar(),
         )
-        self.session = LocalSession(
-            host,
-            app_name,
-            app_id,
-            psk64,
-            iv64,
+        self._session_for_host = partial(
+            LocalSession,
+            app_name=app_name,
+            app_id=app_id,
+            psk64=psk64,
+            iv64=iv64,
             message_handler=self._message_handler,
             aiohttp_session=self._http,
             logger=_PROTOCOL_LOGGER,
             task_manager=self._task_manager,
         )
+        self.session = self._session_for_host(host)
+
+    def set_disconnected_host(self, host: str) -> None:
+        """Replace the closed session while preserving entities and the HTTP client."""
+        self.session = self._session_for_host(host)
 
     @property
     def connected(self) -> bool:

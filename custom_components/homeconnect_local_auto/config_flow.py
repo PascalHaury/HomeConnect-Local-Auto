@@ -500,24 +500,12 @@ class HomeConnectConfigFlow(NativeOnboarding, domain=DOMAIN):
         try:
             _LOGGER.debug("Discovered local appliance")
             await self.async_set_unique_id(discovery_info.properties["id"])
-            updates = None
             config_entry = self.hass.config_entries.async_entry_for_domain_unique_id(
                 self.handler, self.unique_id
             )
             if config_entry:
-                runtime = getattr(config_entry, "runtime_data", None)
-                lifecycle(self.hass, config_entry.entry_id).discovery(
-                    stored_host=config_entry.data[CONF_HOST],
-                    advertised_host=str(discovery_info.ip_address),
-                    advertised_hosts=[str(address) for address in discovery_info.ip_addresses],
-                    manual=config_entry.data.get(CONF_MANUAL_HOST, False),
-                    connected=runtime.coordinator.connected if runtime is not None else None,
-                    loaded=config_entry.state is ConfigEntryState.LOADED,
-                    setup_retry=config_entry.state is ConfigEntryState.SETUP_RETRY,
-                )
-            if config_entry and not config_entry.data.get(CONF_MANUAL_HOST, False):
-                updates = {CONF_HOST: str(discovery_info.ip_address)}
-            self._abort_if_unique_id_configured(updates=updates)
+                self._offer_discovered_endpoint(config_entry, discovery_info)
+            self._abort_if_unique_id_configured()
             self.data[CONF_HOST] = str(discovery_info.ip_address)
             self.data[CONF_NAME] = (
                 f"{discovery_info.properties['brand']} {discovery_info.properties['type']}"
@@ -532,3 +520,32 @@ class HomeConnectConfigFlow(NativeOnboarding, domain=DOMAIN):
             return await self.async_step_user()
         except KeyError:
             return self.async_abort(reason="invalid_discovery_info")
+
+    def _offer_discovered_endpoint(
+        self, entry: HCConfigEntry, discovery: ZeroconfServiceInfo
+    ) -> None:
+        """Send matching discovery to the active worker as recovery input."""
+        runtime = getattr(entry, "runtime_data", None)
+        coordinator = (
+            runtime.coordinator
+            if runtime is not None and entry.state is ConfigEntryState.LOADED
+            else None
+        )
+        addresses = (discovery.ip_address, *discovery.ip_addresses)
+        stored_host = entry.data.get(CONF_HOST, "")
+        if entry.data.get(CONF_MANUAL_HOST, False):
+            decision = "manual_host_preserved"
+        elif coordinator is not None:
+            decision = coordinator.consider_discovery(addresses)
+        elif stored_host == str(discovery.ip_address):
+            decision = "unchanged"
+        else:
+            decision = "no_running_coordinator"
+        lifecycle(self.hass, entry.entry_id).discovery(
+            stored_host=stored_host,
+            advertised_host=str(discovery.ip_address),
+            advertised_hosts=[str(address) for address in addresses],
+            decision=decision,
+            connected=coordinator.connected if coordinator is not None else None,
+            setup_retry=entry.state is ConfigEntryState.SETUP_RETRY,
+        )

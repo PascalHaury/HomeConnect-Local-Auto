@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+from ipaddress import ip_address
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, Mock
 
+import pytest
 from custom_components.homeconnect_local_auto import coordinator
+from homeassistant.const import CONF_HOST
 from homeconnect_websocket import ConnectionFailedError
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from .const import CONFIG_ENTRIES, DEVICE_DESCRIPTION
+from .const import CONFIG_ENTRIES, DEVICE_DESCRIPTION, DOMAIN
 
 if TYPE_CHECKING:
-    import pytest
     from homeassistant.core import HomeAssistant
 
 
@@ -157,6 +160,75 @@ async def test_close_cancels_active_connect(
     assert cancelled.is_set()
     appliance.disconnect.assert_awaited_once()
     appliance.close.assert_awaited_once()
+
+
+@pytest.mark.parametrize("old_host_recovers", [True, False])
+async def test_recovery_keeps_host_until_an_alternate_initializes(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, *, old_host_recovers: bool
+) -> None:
+    """Retry the working host first and persist only a successfully initialized alternate."""
+    data = CONFIG_ENTRIES[0].data
+    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry.add_to_hass(hass)
+    old_host = data[CONF_HOST]
+    unreachable_host = "192.0.2.2"
+    new_host = "2001:db8::2"
+    host = old_host
+    attempts = []
+    recovered = asyncio.Event()
+
+    def switch_host(replacement: str) -> None:
+        nonlocal host
+        host = replacement
+
+    async def connect() -> None:
+        assert entry.data[CONF_HOST] == old_host
+        attempts.append(host)
+        if not old_host_recovers and len(attempts) in (2, 3, 4):
+            raise ConnectionRefusedError
+
+    async def wait_disconnected() -> None:
+        if len(attempts) == 1:
+            worker.consider_discovery((ip_address(new_host), ip_address(unreachable_host)))
+            return
+        recovered.set()
+        await asyncio.Event().wait()
+
+    appliance = Mock(
+        connected=True,
+        connect=AsyncMock(side_effect=connect),
+        set_disconnected_host=Mock(side_effect=switch_host),
+        wait_disconnected=AsyncMock(side_effect=wait_disconnected),
+        disconnect=AsyncMock(),
+        close=AsyncMock(),
+    )
+    backoff = AsyncMock()
+    monkeypatch.setattr(coordinator, "sleep", backoff)
+    monkeypatch.setattr(coordinator, "uniform", lambda _lower, upper: upper)
+    monkeypatch.setattr(coordinator, "HomeAppliance", Mock(return_value=appliance))
+    reload = AsyncMock()
+    monkeypatch.setattr(hass.config_entries, "async_reload", reload)
+    worker = coordinator.HomeConnectCoordinator(hass, entry, DEVICE_DESCRIPTION)
+    worker.start()
+    try:
+        async with asyncio.timeout(2):
+            await recovered.wait()
+        assert worker.connected
+        assert worker.lifecycle.unexpected_disconnects == 1
+        if old_host_recovers:
+            assert attempts == [old_host, old_host]
+            assert entry.data[CONF_HOST] == old_host
+            assert worker.lifecycle.discovery_address_changes == 0
+        else:
+            assert attempts == [old_host, old_host, unreachable_host, old_host, new_host]
+            assert entry.data[CONF_HOST] == new_host
+            assert worker.lifecycle.discovery_address_changes == 1
+        assert [call.args[0] for call in backoff.await_args_list] == [
+            5 * 2**index for index in range(len(attempts) - 1)
+        ]
+        reload.assert_not_awaited()
+    finally:
+        await worker.close()
 
 
 async def test_offline_appliance_does_not_delay_other_appliance(

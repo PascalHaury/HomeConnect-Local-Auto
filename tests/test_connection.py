@@ -123,6 +123,11 @@ async def test_protocol_initialize_request_and_remote_close(  # noqa: PLR0915
             with pytest.raises(DisconnectedError):
                 await request_task
 
+            old_session = appliance.session
+            entity_objects = tuple(appliance.entities.values())
+            appliance.set_disconnected_host("2001:db8::2")
+            assert appliance.session is not old_session
+            assert tuple(appliance.entities.values()) == entity_objects
             await appliance.connect()
             assert appliance.connected
             assert initialized.count("/ro/allMandatoryValues") == 2

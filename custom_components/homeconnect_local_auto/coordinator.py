@@ -6,6 +6,7 @@ import asyncio
 import logging
 import socket
 from asyncio import sleep
+from ipaddress import ip_address
 from random import uniform
 from typing import TYPE_CHECKING
 
@@ -16,10 +17,12 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeconnect_websocket.errors import AuthenticationError, HomeConnectError
 
 from .connection import LocalAppliance as HomeAppliance
-from .const import CONF_AES_IV, CONF_PSK
+from .const import CONF_AES_IV, CONF_MANUAL_HOST, CONF_PSK
 from .observability import lifecycle
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from ipaddress import IPv4Address, IPv6Address
     from homeassistant.core import HomeAssistant
     from homeconnect_websocket import DeviceDescription
 
@@ -86,6 +89,30 @@ class HomeConnectCoordinator(DataUpdateCoordinator[None]):
         self._closed = False
         self.lifecycle = lifecycle(hass, config_entry.entry_id)
         self._attempts = 0
+        self._host = config_entry.data[CONF_HOST]
+        self._discovered_hosts: tuple[str, ...] = ()
+
+    def consider_discovery(self, addresses: Sequence[IPv4Address | IPv6Address]) -> str:
+        """Remember advertised fallbacks without touching the live session."""
+        try:
+            current = ip_address(self._host)
+        except ValueError:
+            current = None
+        candidates = {
+            str(address)
+            for address in addresses
+            if address != current
+            and not address.is_unspecified
+            and not address.is_multicast
+            and (address.version == 4 or not address.is_link_local or address.scope_id)
+        }
+        if not candidates:
+            return "unchanged" if current in addresses else "no_usable_alternate"
+        hosts = tuple(sorted(candidates))
+        if hosts == self._discovered_hosts:
+            return "alternate_already_cached"
+        self._discovered_hosts = hosts
+        return "alternate_cached"
 
     def start(self) -> None:
         """Start the worker once, without blocking Home Assistant setup."""
@@ -115,9 +142,21 @@ class HomeConnectCoordinator(DataUpdateCoordinator[None]):
     async def _connect(self) -> None:
         retry_delay = INITIAL_RETRY_DELAY
         last_warning = float("-inf")
+        session_host = self._host
+        current_host_failed = False
+        alternate_index = 0
         while True:
             initialized = False
+            # First retry the last working endpoint. A failed initialization lets
+            # the next scheduled attempt try discovery, without resetting backoff.
+            host = self._host
+            if current_host_failed and self._discovered_hosts:
+                host = self._discovered_hosts[alternate_index % len(self._discovered_hosts)]
+                alternate_index += 1
             try:
+                if host != session_host:
+                    self.appliance.set_disconnected_host(host)
+                    session_host = host
                 if self._attempts:
                     self.lifecycle.reconnect_attempts += 1
                     self.lifecycle.event("reconnect_attempt")
@@ -127,6 +166,15 @@ class HomeConnectCoordinator(DataUpdateCoordinator[None]):
                     self.last_failure = "disconnected_during_initialization"
                 else:
                     initialized = True
+                    if host != self._host:
+                        self._host = host
+                        self._discovered_hosts = ()
+                        entry = self.config_entry
+                        if not entry.data.get(CONF_MANUAL_HOST, False):
+                            if self.hass.config_entries.async_update_entry(
+                                entry, data={**entry.data, CONF_HOST: host}
+                            ):
+                                self.lifecycle.address_recovered()
                     self.lifecycle.successful_connections += 1
                     self.lifecycle.event(
                         "reconnected" if self._attempts > 1 else "connected"
@@ -151,6 +199,7 @@ class HomeConnectCoordinator(DataUpdateCoordinator[None]):
                 self._set_connected(connected=False)
                 await self.appliance.disconnect()
 
+            current_host_failed = not initialized and host == self._host
             if initialized:
                 self.lifecycle.unexpected_disconnects += 1
                 self.lifecycle.event("transport_disconnect")

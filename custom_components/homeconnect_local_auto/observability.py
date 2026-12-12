@@ -61,9 +61,8 @@ class Lifecycle:
         stored_host: str,
         advertised_host: str,
         advertised_hosts: list[str],
-        manual: bool,
+        decision: str,
         connected: bool | None,
-        loaded: bool,
         setup_retry: bool = False,
     ) -> None:
         """Record the existing flow's decision without retaining any endpoint."""
@@ -77,23 +76,17 @@ class Lifecycle:
             )
         except ValueError:
             self.last_discovery_address_family_changed = None
-        if manual:
-            self.last_discovery_decision = "manual_host_preserved"
-        elif stored_host == advertised_host:
-            self.last_discovery_decision = "unchanged"
-        else:
-            self.discovery_address_changes += 1
-            self.last_address_change_at = self.last_discovery_at
-            self.last_discovery_decision = "address_update"
-            if loaded:
-                self.discovery_reload_requests += 1
-                self.last_discovery_decision = "address_update_reload_requested"
+        self.last_discovery_decision = decision
         if setup_retry:
             self.discovery_reload_requests += 1
             self.last_discovery_decision = "setup_retry_reload_requested"
-        if self.last_discovery_decision.endswith("reload_requested"):
             self.last_reload_requested_at = self.last_discovery_at
             self.last_reload_requested_while_connected = connected
+
+    def address_recovered(self) -> None:
+        """Record a replacement only after successful protocol initialization."""
+        self.discovery_address_changes += 1
+        self.last_address_change_at = dt_util.utcnow().isoformat()
 
 
 _KEY: HassKey[dict[str, Lifecycle]] = HassKey("homeconnect_local_auto_lifecycle")
