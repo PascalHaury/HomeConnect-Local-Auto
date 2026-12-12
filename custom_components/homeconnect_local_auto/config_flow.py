@@ -533,7 +533,9 @@ class HomeConnectConfigFlow(NativeOnboarding, domain=DOMAIN):
         )
         addresses = (discovery.ip_address, *discovery.ip_addresses)
         stored_host = entry.data.get(CONF_HOST, "")
-        if entry.data.get(CONF_MANUAL_HOST, False):
+        if entry.state is ConfigEntryState.SETUP_RETRY:
+            decision = "setup_retry_reload_requested"
+        elif entry.data.get(CONF_MANUAL_HOST, False):
             decision = "manual_host_preserved"
         elif coordinator is not None:
             decision = coordinator.consider_discovery(addresses)
@@ -547,5 +549,4 @@ class HomeConnectConfigFlow(NativeOnboarding, domain=DOMAIN):
             advertised_hosts=[str(address) for address in addresses],
             decision=decision,
             connected=coordinator.connected if coordinator is not None else None,
-            setup_retry=entry.state is ConfigEntryState.SETUP_RETRY,
         )

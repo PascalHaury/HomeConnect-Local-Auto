@@ -63,7 +63,6 @@ class Lifecycle:
         advertised_hosts: list[str],
         decision: str,
         connected: bool | None,
-        setup_retry: bool = False,
     ) -> None:
         """Record the existing flow's decision without retaining any endpoint."""
         self.discovery_announcements += 1
@@ -77,9 +76,8 @@ class Lifecycle:
         except ValueError:
             self.last_discovery_address_family_changed = None
         self.last_discovery_decision = decision
-        if setup_retry:
+        if decision == "setup_retry_reload_requested":
             self.discovery_reload_requests += 1
-            self.last_discovery_decision = "setup_retry_reload_requested"
             self.last_reload_requested_at = self.last_discovery_at
             self.last_reload_requested_while_connected = connected
 

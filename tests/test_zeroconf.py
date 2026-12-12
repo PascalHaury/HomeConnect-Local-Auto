@@ -11,7 +11,6 @@ from unittest.mock import ANY, Mock, patch
 from uuid import uuid4
 
 from custom_components.homeconnect_local_auto import config_flow, coordinator
-from custom_components.homeconnect_local_auto.observability import lifecycle
 from custom_components.homeconnect_local_auto.const import (
     CONF_AES_IV,
     CONF_APPLIANCE_INFO,
@@ -22,6 +21,7 @@ from custom_components.homeconnect_local_auto.const import (
     CONF_PSK,
     DOMAIN,
 )
+from custom_components.homeconnect_local_auto.observability import lifecycle
 from homeassistant.config_entries import SOURCE_ZEROCONF
 from homeassistant.const import CONF_DESCRIPTION, CONF_DEVICE_ID, CONF_HOST, CONF_NAME
 from homeassistant.data_entry_flow import FlowResultType
@@ -29,9 +29,8 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from . import MockAppliance
-from .const import DEVICE_DESCRIPTION
+from .const import DEVICE_DESCRIPTION, MOCK_TLS_DEVICE_ID, MOCK_TLS_DEVICE_INFO
 from .const import MOCK_CONFIG_DATA_1 as MOCK_CONFIG_DATA
-from .const import MOCK_TLS_DEVICE_ID, MOCK_TLS_DEVICE_INFO
 
 if TYPE_CHECKING:
     from unittest.mock import AsyncMock, MagicMock

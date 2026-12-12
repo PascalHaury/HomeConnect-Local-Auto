@@ -120,7 +120,7 @@ async def test_profile_setup_failure_is_recorded(
     monkeypatch.setattr(
         homeconnect_local_auto, "load_description", Mock(side_effect=ValueError("synthetic-secret"))
     )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="synthetic-secret"):
         await homeconnect_local_auto.async_setup_entry(hass, entry)
     health = lifecycle(hass, entry.entry_id)
     assert health.setup_failures == 1

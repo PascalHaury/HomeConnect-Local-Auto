@@ -23,6 +23,7 @@ from .observability import lifecycle
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from ipaddress import IPv4Address, IPv6Address
+
     from homeassistant.core import HomeAssistant
     from homeconnect_websocket import DeviceDescription
 
@@ -139,6 +140,42 @@ class HomeConnectCoordinator(DataUpdateCoordinator[None]):
             self.connected = connected
             self.async_set_updated_data(None)
 
+    def _record_initialized_connection(self, host: str) -> None:
+        """Adopt a successfully initialized endpoint and publish availability."""
+        if host != self._host:
+            self._host = host
+            self._discovered_hosts = ()
+            entry = self.config_entry
+            manual_host = entry.data.get(CONF_MANUAL_HOST, False)
+            if not manual_host and self.hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_HOST: host}
+            ):
+                self.lifecycle.address_recovered()
+        self.lifecycle.successful_connections += 1
+        self.lifecycle.event("reconnected" if self._attempts > 1 else "connected")
+        self.last_initialized = self.hass.loop.time()
+        self._set_connected(connected=True)
+
+    def _record_attempt_failure(self, *, initialized: bool) -> None:
+        """Distinguish transport loss from a failed initialization."""
+        if initialized:
+            self.lifecycle.unexpected_disconnects += 1
+            self.lifecycle.event("transport_disconnect")
+        else:
+            self.lifecycle.initialization_failures += 1
+            self.lifecycle.event("initialization_failure")
+        self.lifecycle.last_disconnect_reason = self.last_failure
+
+    async def _wait_before_retry(self, now: float, retry_delay: float) -> None:
+        """Publish the retry deadline and clear it even if the worker is cancelled."""
+        self.retry_count += 1
+        delay = uniform(retry_delay * 0.8, retry_delay)  # noqa: S311
+        self.next_retry = now + delay
+        try:
+            await sleep(delay)
+        finally:
+            self.next_retry = None
+
     async def _connect(self) -> None:
         retry_delay = INITIAL_RETRY_DELAY
         last_warning = float("-inf")
@@ -166,19 +203,7 @@ class HomeConnectCoordinator(DataUpdateCoordinator[None]):
                     self.last_failure = "disconnected_during_initialization"
                 else:
                     initialized = True
-                    if host != self._host:
-                        self._host = host
-                        self._discovered_hosts = ()
-                        entry = self.config_entry
-                        if not entry.data.get(CONF_MANUAL_HOST, False):
-                            if self.hass.config_entries.async_update_entry(
-                                entry, data={**entry.data, CONF_HOST: host}
-                            ):
-                                self.lifecycle.address_recovered()
-                    self.lifecycle.successful_connections += 1
-                    self.lifecycle.event("reconnected" if self._attempts > 1 else "connected")
-                    self.last_initialized = self.hass.loop.time()
-                    self._set_connected(connected=True)
+                    self._record_initialized_connection(host)
                     await self.appliance.wait_disconnected()
                     self.last_failure = "connection_lost"
                     if self.hass.loop.time() - self.last_initialized >= STABLE_CONNECTION_TIME:
@@ -198,24 +223,12 @@ class HomeConnectCoordinator(DataUpdateCoordinator[None]):
                 await self.appliance.disconnect()
 
             current_host_failed = not initialized and host == self._host
-            if initialized:
-                self.lifecycle.unexpected_disconnects += 1
-                self.lifecycle.event("transport_disconnect")
-            else:
-                self.lifecycle.initialization_failures += 1
-                self.lifecycle.event("initialization_failure")
-            self.lifecycle.last_disconnect_reason = self.last_failure
+            self._record_attempt_failure(initialized=initialized)
             now = self.hass.loop.time()
             if now - last_warning >= MAX_RETRY_DELAY:
                 self.logger.warning(
                     "Local appliance connection interrupted (%s)", self.last_failure
                 )
                 last_warning = now
-            self.retry_count += 1
-            delay = uniform(retry_delay * 0.8, retry_delay)  # noqa: S311
-            self.next_retry = now + delay
-            try:
-                await sleep(delay)
-            finally:
-                self.next_retry = None
+            await self._wait_before_retry(now, retry_delay)
             retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY)
