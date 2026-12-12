@@ -176,9 +176,7 @@ class HomeConnectCoordinator(DataUpdateCoordinator[None]):
                             ):
                                 self.lifecycle.address_recovered()
                     self.lifecycle.successful_connections += 1
-                    self.lifecycle.event(
-                        "reconnected" if self._attempts > 1 else "connected"
-                    )
+                    self.lifecycle.event("reconnected" if self._attempts > 1 else "connected")
                     self.last_initialized = self.hass.loop.time()
                     self._set_connected(connected=True)
                     await self.appliance.wait_disconnected()

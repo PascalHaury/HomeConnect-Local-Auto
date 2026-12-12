@@ -337,7 +337,7 @@ async def test_discovery_does_not_take_over_original(
         DOMAIN, context={"source": SOURCE_ZEROCONF}, data=MOCK_ZEROCONF_DATA
     )
     assert result["reason"] == "already_configured"
-    assert ours.data[CONF_HOST] == "127.0.0.2"
+    assert ours.data[CONF_HOST] == "192.0.2.2"
     assert original.data[CONF_HOST] == "192.0.2.1"
     mock_setup_entry.assert_not_awaited()
 
