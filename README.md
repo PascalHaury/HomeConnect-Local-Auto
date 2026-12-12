@@ -1,102 +1,350 @@
 # HomeConnect-Local-Auto
 
+> [!WARNING]
+> **WORK IN PROGRESS**
+>
+> This project is currently under active development and is not yet
+> considered production-ready.
+>
+> Features, behavior and configuration may change between releases.
+> Unexpected issues and connection interruptions are possible.
+>
+> Development releases are available for early testing and feedback.
+> A stable release has not yet been declared.
+
 **Local control. Reliable connections. Independent development.**
 
-[![Development releases](https://img.shields.io/github/v/release/PascalHaury/HomeConnect-Local-Auto?include_prereleases&label=release)](https://github.com/PascalHaury/HomeConnect-Local-Auto/releases)
-[![CI](https://github.com/PascalHaury/HomeConnect-Local-Auto/actions/workflows/ci.yaml/badge.svg?branch=dev)](https://github.com/PascalHaury/HomeConnect-Local-Auto/actions/workflows/ci.yaml)
+[![Release](https://img.shields.io/github/v/release/PascalHaury/HomeConnect-Local-Auto?include_prereleases&label=release)](https://github.com/PascalHaury/HomeConnect-Local-Auto/releases)
+[![CI](https://github.com/PascalHaury/HomeConnect-Local-Auto/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/PascalHaury/HomeConnect-Local-Auto/actions/workflows/ci.yaml)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.4%2B-41BDF5)](https://www.home-assistant.io/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)](ROADMAP.md)
+[![Based on Home Connect Local](https://img.shields.io/badge/based%20on-Home%20Connect%20Local-blue)](https://github.com/chris-mc1/homeconnect_local_hass)
 
-HomeConnect-Local-Auto is an independent Home Assistant integration for Bosch, Siemens and other compatible Home Connect appliances. It connects directly to your appliances over your local network, without relying on the Home Connect cloud for everyday monitoring and control.
+## About
 
-The project focuses on reliability, straightforward setup and maintainable software — without additional containers, MQTT bridges or background services.
+HomeConnect-Local-Auto is an independent Home Assistant integration
+for Bosch, Siemens and other compatible Home Connect appliances.
 
-> **Development preview (`0.1.0-dev.5`):** Secretless Device Flow, appliance enumeration, TLS key retrieval and IDDF retrieval were verified by the owner against Home Connect EU production using this project's own registered client. This build integrates that workflow with automatic polling and multi-appliance setup. **Public Client ID distribution approval is pending:** the self-contained implementation is prepared locally and must not be published until the owner confirms provider distribution approval. Additional user accounts and physical appliance/endurance validation remain release gates. See [Device Flow status](docs/native-onboarding.md).
+It enables direct communication with appliances over your local
+network, without relying on the Home Connect cloud for everyday
+monitoring and control.
+
+The project focuses on:
+
+- Connection reliability
+- Simple and automated setup
+- Robust error handling and recovery
+- Efficient resource management
+- Native Home Assistant integration
+- Long-term maintainability
+
+No additional containers, MQTT bridges, external downloaders
+or background services are required.
+
+## Acknowledgments
+
+HomeConnect-Local-Auto is built upon the great work of
+[chris-mc1](https://github.com/chris-mc1), the creator of
+[Home Connect Local](https://github.com/chris-mc1/homeconnect_local_hass).
+
+Without the original project and its contributors,
+HomeConnect-Local-Auto would not have been possible.
+
+A sincere thank you to everyone who contributed to
+this foundation!
 
 ## Features
 
-- **Local control** — direct appliance communication without recurring cloud access.
-- **Automatic discovery** — local appliance discovery using mDNS / Zeroconf.
-- **Reliable reconnection** — bounded retries, exponential backoff and connection timeouts.
-- **Appliance isolation** — independent connection management and resource cleanup.
-- **Native Home Assistant integration** — devices, entities, services and diagnostics.
-- **Independent installation** — designed to coexist with Home Connect Local without replacing its files or configuration.
-- **No extra infrastructure** — runs directly inside Home Assistant.
+- **Local communication**  
+  Direct WebSocket communication with your appliances.
+
+- **Native authentication**  
+  Sign in using your existing Home Connect account directly
+  through the Home Assistant setup flow.
+
+- **Automatic profile retrieval**  
+  Appliance profiles and local communication keys are
+  retrieved during setup.
+
+- **Automatic discovery**  
+  Local appliance discovery using mDNS and Zeroconf.
+
+- **Multi-appliance setup**  
+  Configure multiple appliances within a single setup flow.
+
+- **Connection stability**  
+  Healthy connections are preserved independently of subsequent
+  network discovery announcements.
+
+- **Automatic endpoint recovery**  
+  Alternative IPv4 and IPv6 addresses can be used when recovery
+  through the last working endpoint fails.
+
+- **Controlled reconnection**  
+  Exponential backoff, connection timeouts and independent
+  connection workers for each appliance.
+
+- **Native Home Assistant integration**  
+  Devices, entities, services and connection diagnostics.
+
+- **Independent installation**  
+  Does not overwrite the original Home Connect Local integration
+  or its configuration.
+
+- **No additional infrastructure**  
+  Runs directly inside Home Assistant without external services
+  or separate applications.
+
+## Local Operation
+
+The Home Connect cloud is used during initial authentication,
+appliance profile retrieval and reauthentication when required.
+
+Once configured, everyday appliance monitoring and control take
+place directly over your local network.
+
+- No periodic cloud polling
+- No recurring cloud authentication during normal operation
+- No external profile download service
+- No additional infrastructure
+
+Local communication continues after the initial cloud
+access token expires.
 
 ## Installation
 
-**Requirements:** Home Assistant 2026.4.0 or newer, HACS / Marketplace and a compatible Home Connect appliance. See the [roadmap](ROADMAP.md) for tested Home Assistant versions.
+### Requirements
+
+- Home Assistant 2026.4.0 or newer
+- Home Assistant Marketplace or HACS
+- A compatible Home Connect appliance
+- An existing Home Connect account with paired appliances
+- Local network access to the appliances
+
+Native account onboarding has been verified against the
+European Home Connect production environment.
 
 ### 1. Install the integration
 
 [![Add HomeConnect-Local-Auto to Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PascalHaury&repository=HomeConnect-Local-Auto&category=integration)
 
-Older Home Assistant versions:
+For installations using legacy HACS:
 
 [![Add HomeConnect-Local-Auto to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=PascalHaury&repository=HomeConnect-Local-Auto&category=integration)
 
-1. Open the **Marketplace** button above (or legacy **HACS**) and confirm adding the repository. The link includes the Integration category and works before the repository has been added.
-2. Select a development pre-release from the [release page](https://github.com/PascalHaury/HomeConnect-Local-Auto/releases).
-3. Download the integration and restart Home Assistant.
+1. Add the repository using the corresponding button.
+2. Enable pre-releases if necessary.
+3. Download the latest available release.
+4. Restart Home Assistant.
 
-### 2. Add the integration and sign in
+Available versions and release notes can be found on the
+[release page](https://github.com/PascalHaury/HomeConnect-Local-Auto/releases).
+
+### 2. Add the integration
 
 [![Set up HomeConnect-Local-Auto](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=homeconnect_local_auto)
 
-Open **Settings > Devices & services > Add integration**, select **HomeConnect-Local-Auto**, then sign in.
+Alternatively, navigate to:
 
-Pair your appliances with your regular Home Connect account. Adding the integration opens Home Connect sign-in through Home Assistant’s native browser navigation. If your browser blocks it, use the prominent **Open website** button. The complete link already includes the authorization code; do not copy URLs or enter codes. Sign in normally and approve provider consent. MFA and CAPTCHA stay on the provider page.
+**Settings > Devices & services > Add integration**
 
-Home Assistant detects authorization automatically, retrieves appliance profiles and local communication keys, then shows appliance selection without another Submit or confirmation step. No client secret, developer registration, copied redirect URL, external downloader or additional service is required. Only the EU production account workflow is verified. The installed integration includes its registered public application identifier. No client configuration is required.
+Search for **HomeConnect-Local-Auto**.
 
-### 3. Add your appliances
+### 3. Authenticate
 
-1. Select one or multiple supported appliances after native profile retrieval.
-2. Let local discovery match their exact appliance IDs to addresses.
-3. If an appliance is unavailable, retry with a local address, save its entry for automatic local reconnection later, or skip it while continuing the batch.
+Sign in using your existing Home Connect account and approve
+the authorization request.
 
-Once configured, monitoring and control take place entirely over your local network, including after cloud token expiry. There is no periodic cloud polling or recurring account authentication.
+The integration automatically handles authentication,
+appliance enumeration and profile retrieval.
 
-### Advanced fallback: existing profile ZIP
+If your browser blocks automatic navigation, use the
+provided **Open website** button.
 
-If you already possess a valid private openHAB-format ZIP, choose **Advanced: import an existing profile ZIP**. It remains optional and does not require developer credentials. See the [advanced import guide](docs/profile-import.md), which separately labels external tooling. Native login is the intended primary product workflow; it is not advertised as publicly available before Client ID distribution approval.
+No individual developer registration, manually configured
+client credentials, copied authorization codes or external
+profile downloaders are required.
+
+### 4. Select your appliances
+
+Select the appliances you want to configure.
+
+The integration attempts to discover and connect to each
+selected appliance automatically.
+
+If an appliance is temporarily unavailable, it can be
+configured for later connection, assigned a local address
+manually or skipped.
+
+Once setup is complete, the appliances and their supported
+entities become available in Home Assistant.
+
+### Advanced installation
+
+Importing an existing compatible appliance profile ZIP remains
+available as an optional fallback.
+
+See the [profile import guide](docs/profile-import.md)
+for further information.
 
 ## Switching from Home Connect Local
 
-You do not need to uninstall the original integration. HomeConnect-Local-Auto uses its own domain, installation directory, profile storage and registry records.
+HomeConnect-Local-Auto uses its own integration domain,
+configuration entries, profile storage and entity registry
+identifiers.
 
-**Before local onboarding validation or importing a ZIP, disable the original integration's entry for that appliance.** Simultaneous connections to the same physical appliance have not yet been verified.
+The original integration does not need to be uninstalled.
 
-Existing configurations, entity IDs and automations are not automatically transferred. To switch back, disable the new appliance entry before re-enabling the original one.
+> [!IMPORTANT]
+> Simultaneous connections from both integrations to the same
+> physical appliance have not yet been fully validated.
+>
+> Disable the original integration's entry for the appliance
+> before configuring it with HomeConnect-Local-Auto.
 
-See the [installation and rollback guide](docs/migration.md) for details.
+Existing entities, configurations and automations are not
+migrated automatically.
+
+To switch back, disable the HomeConnect-Local-Auto entry
+before re-enabling the original integration.
+
+See the [migration and rollback guide](docs/migration.md)
+for details.
+
+## Project Status
+
+HomeConnect-Local-Auto is under active development.
+
+Development priorities include:
+
+- Long-term connection stability
+- Reliable automatic recovery
+- Compatibility across different appliance types
+- Robust resource and connection lifecycle management
+- Continuous Home Assistant compatibility
+- Extended physical appliance testing
+- Straightforward and reliable onboarding
+- Useful and privacy-conscious diagnostics
+
+Automated tests are executed through GitHub Actions.
+Physical appliance validation complements automated testing.
+
+Compatibility with every Home Connect appliance, firmware
+version and network configuration cannot currently be guaranteed.
+
+Public distribution approval for the bundled Home Connect
+application identifier remains an open release requirement.
+
+See the [roadmap](ROADMAP.md) for current development priorities
+and outstanding validation work.
 
 ## Development
 
-HomeConnect-Local-Auto is maintained independently with its own development roadmap and release lifecycle.
+HomeConnect-Local-Auto is maintained independently with its
+own development roadmap and release lifecycle.
+
+### Branches
 
 | Branch | Purpose |
 | --- | --- |
-| `main` | Stable, explicitly approved releases |
-| `dev` | Active development and pre-releases |
+| `main` | Published and approved development or stable snapshots |
+| `dev` | Active development and upcoming releases |
 
-The first priority is Device Flow onboarding and its distribution approval gate, followed by physical appliance validation and remaining stability work.
+Development releases are marked as pre-releases on GitHub.
+
+### Quality Assurance
+
+The project uses automated validation and physical appliance
+testing to evaluate changes.
+
+Validation includes:
+
+- Automated unit and regression tests
+- Home Assistant compatibility testing
+- Code formatting and static analysis
+- Integration manifest validation
+- Authentication and onboarding validation
+- Connection lifecycle and recovery testing
+- Physical appliance endurance testing
+
+Passing automated tests does not guarantee compatibility
+with every physical appliance or network environment.
+
+### Development Resources
 
 - [Releases](https://github.com/PascalHaury/HomeConnect-Local-Auto/releases)
 - [Changelog](CHANGELOG.md)
 - [Roadmap](ROADMAP.md)
 - [Hardware validation](docs/hardware-validation.md)
+- [Native onboarding](docs/native-onboarding.md)
+- [Connection stability validation](docs/validation-connection-stability.md)
 
-## Support & bug reports
+## AI-Assisted Development
 
-Found a problem or have a feature request? Use the [issue tracker](https://github.com/PascalHaury/HomeConnect-Local-Auto/issues).
+This project is developed with the assistance of AI-powered
+software development tools.
 
-For bug reports, include the integration version, Home Assistant version, appliance type, reproduction steps and relevant redacted logs or diagnostics. Never share profile ZIPs, passwords, tokens or communication keys.
+All changes are human-reviewed and validated through automated
+testing and real-world appliance testing.
 
-## License & attribution
+Project direction, architectural decisions, quality assurance
+and release management remain under human responsibility.
 
-Released under the [MIT License](LICENSE).
+## Support and Contributions
 
-HomeConnect-Local-Auto originated from Home Connect Local by chris-mc1 and is now developed independently. Original copyright and license notices are preserved.
+Bug reports, feature requests, independent code reviews and
+constructive feedback are welcome.
 
-See [reference notices](THIRD_PARTY_NOTICES.md) for the authentication/profile workflow references.
+Please use the
+[GitHub issue tracker](https://github.com/PascalHaury/HomeConnect-Local-Auto/issues).
+
+### Reporting an issue
+
+When reporting a problem, include:
+
+- Integration version
+- Home Assistant version
+- Appliance type and model
+- Steps to reproduce the issue
+- Expected and actual behavior
+- Relevant logs or sanitized diagnostics
+
+> [!CAUTION]
+> Never share passwords, access tokens, communication keys,
+> private appliance profiles or other sensitive information
+> in public issues or discussions.
+
+### Contributions
+
+Contributions that improve reliability, compatibility,
+maintainability, documentation or test coverage are welcome.
+
+Please discuss major architectural changes through a GitHub
+issue before submitting a pull request.
+
+## License and Attribution
+
+HomeConnect-Local-Auto is released under the
+[MIT License](LICENSE).
+
+This project originated from
+[Home Connect Local by chris-mc1](https://github.com/chris-mc1/homeconnect_local_hass)
+and is now developed and maintained independently.
+
+Original copyright and license notices are preserved.
+
+Additional acknowledgments, licenses and third-party references
+can be found in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Disclaimer
+
+This is an independent, community-developed open-source project.
+
+It is not affiliated with, endorsed by or officially supported
+by Home Connect, BSH, Bosch, Siemens or the Home Assistant project.
+
+The software is provided as-is, without warranty, in accordance
+with the MIT License.
+
+All trademarks belong to their respective owners.
