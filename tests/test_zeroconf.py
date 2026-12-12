@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from ipaddress import ip_address
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import ANY, Mock
+from unittest.mock import ANY, Mock, patch
 from uuid import uuid4
 
 from custom_components.homeconnect_local_auto import config_flow
+from custom_components.homeconnect_local_auto.observability import lifecycle
 from custom_components.homeconnect_local_auto.const import (
     CONF_AES_IV,
     CONF_APPLIANCE_INFO,
@@ -216,6 +219,9 @@ async def test_zeroconf_update_manual_host(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     assert mock_config.data[CONF_HOST] == "1.2.3.4"
+    health = lifecycle(hass, mock_config.entry_id)
+    assert health.last_discovery_decision == "manual_host_preserved"
+    assert health.discovery_address_changes == 0
     mock_setup_entry.assert_not_awaited()
 
 
@@ -240,4 +246,56 @@ async def test_zeroconf_invalid_discovery_info(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "invalid_discovery_info"
+    mock_setup_entry.assert_not_awaited()
+
+
+async def test_discovery_records_loaded_address_change(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Capture the existing reload path without claiming production causality."""
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_CONFIG_DATA, unique_id=MOCK_TLS_DEVICE_ID)
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    entry.runtime_data = SimpleNamespace(coordinator=SimpleNamespace(connected=True))
+    discovery = replace(
+        MOCK_ZEROCONF_DATA,
+        ip_address=ip_address("2001:db8::2"),
+        ip_addresses=[ip_address(MOCK_CONFIG_DATA[CONF_HOST]), ip_address("2001:db8::2")],
+    )
+    with patch.object(hass.config_entries, "async_reload", return_value=True) as reload_entry:
+        await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_ZEROCONF}, data=discovery
+        )
+        await hass.async_block_till_done()
+        reload_entry.assert_awaited_once_with(entry.entry_id)
+    health = lifecycle(hass, entry.entry_id)
+    assert health.discovery_reload_requests == 1
+    assert health.last_discovery_connected is True
+    assert health.last_discovery_address_family_changed is True
+    assert health.last_discovery_contains_stored_address is True
+    assert "2001:db8" not in str(health.snapshot())
+    mock_setup_entry.assert_awaited_once()
+
+
+async def test_unchanged_discovery_does_not_record_address_update(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Repeated identical announcements do not increment address changes/reloads."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={**MOCK_CONFIG_DATA, CONF_HOST: str(MOCK_ZEROCONF_DATA.ip_address)},
+        unique_id=MOCK_TLS_DEVICE_ID,
+    )
+    entry.add_to_hass(hass)
+    with patch.object(hass.config_entries, "async_reload", return_value=True) as reload_entry:
+        for _ in range(3):
+            await hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": SOURCE_ZEROCONF}, data=MOCK_ZEROCONF_DATA
+            )
+        await hass.async_block_till_done()
+        reload_entry.assert_not_awaited()
+    health = lifecycle(hass, entry.entry_id)
+    assert health.discovery_announcements == 3
+    assert health.discovery_address_changes == 0
+    assert health.last_discovery_decision == "unchanged"
     mock_setup_entry.assert_not_awaited()

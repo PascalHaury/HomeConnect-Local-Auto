@@ -17,6 +17,7 @@ from homeconnect_websocket.errors import AuthenticationError, HomeConnectError
 
 from .connection import LocalAppliance as HomeAppliance
 from .const import CONF_AES_IV, CONF_PSK
+from .observability import lifecycle
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -83,6 +84,8 @@ class HomeConnectCoordinator(DataUpdateCoordinator[None]):
         self._worker: asyncio.Task | None = None
         self._close_lock = asyncio.Lock()
         self._closed = False
+        self.lifecycle = lifecycle(hass, config_entry.entry_id)
+        self._attempts = 0
 
     def start(self) -> None:
         """Start the worker once, without blocking Home Assistant setup."""
@@ -91,11 +94,13 @@ class HomeConnectCoordinator(DataUpdateCoordinator[None]):
                 self.hass, self._connect(), "homeconnect_local_auto connection"
             )
 
-    async def close(self) -> None:
+    async def close(self, reason: str = "intentional_unload") -> None:
         """Cancel the entry's worker before disposing of the socket."""
         async with self._close_lock:
             if self._closed:
                 return
+            self.lifecycle.last_disconnect_reason = reason
+            self.lifecycle.event(reason)
             if self._worker is not None:
                 self._worker.cancel()
                 await asyncio.gather(self._worker, return_exceptions=True)
@@ -111,11 +116,21 @@ class HomeConnectCoordinator(DataUpdateCoordinator[None]):
         retry_delay = INITIAL_RETRY_DELAY
         last_warning = float("-inf")
         while True:
+            initialized = False
             try:
+                if self._attempts:
+                    self.lifecycle.reconnect_attempts += 1
+                    self.lifecycle.event("reconnect_attempt")
+                self._attempts += 1
                 await self.appliance.connect()
                 if not self.appliance.connected:
                     self.last_failure = "disconnected_during_initialization"
                 else:
+                    initialized = True
+                    self.lifecycle.successful_connections += 1
+                    self.lifecycle.event(
+                        "reconnected" if self._attempts > 1 else "connected"
+                    )
                     self.last_initialized = self.hass.loop.time()
                     self._set_connected(connected=True)
                     await self.appliance.wait_disconnected()
@@ -136,6 +151,13 @@ class HomeConnectCoordinator(DataUpdateCoordinator[None]):
                 self._set_connected(connected=False)
                 await self.appliance.disconnect()
 
+            if initialized:
+                self.lifecycle.unexpected_disconnects += 1
+                self.lifecycle.event("transport_disconnect")
+            else:
+                self.lifecycle.initialization_failures += 1
+                self.lifecycle.event("initialization_failure")
+            self.lifecycle.last_disconnect_reason = self.last_failure
             now = self.hass.loop.time()
             if now - last_warning >= MAX_RETRY_DELAY:
                 self.logger.warning(

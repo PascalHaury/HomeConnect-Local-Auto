@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
+from .observability import lifecycle
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -27,8 +28,15 @@ async def async_get_config_entry_diagnostics(
         "integration_version": integration.version,
         "requirements": integration.requirements,
         "config_entry_version": entry.version,
+        "lifecycle_counter_lifetime": "since_ha_start_or_entry_removal_including_reloads",
+        "lifecycle": lifecycle(hass, entry.entry_id).snapshot(),
         "connection": {
             "connected": coordinator.connected,
+            "connection_uptime_seconds": (
+                round(now - initialized, 1)
+                if coordinator.connected and initialized is not None
+                else None
+            ),
             "last_failure": coordinator.last_failure,
             "seconds_since_initialization": (
                 round(now - initialized, 1) if initialized is not None else None

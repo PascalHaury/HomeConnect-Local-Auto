@@ -17,7 +17,7 @@ import voluptuous as vol
 from aiohttp import ClientError
 from homeassistant.components import zeroconf
 from homeassistant.components.file_upload import process_uploaded_file
-from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_USER
+from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_USER, ConfigEntryState
 from homeassistant.const import (
     CONF_DEVICE,
     CONF_DEVICE_ID,
@@ -54,6 +54,7 @@ from .const import (
     CONF_PSK,
     DOMAIN,
 )
+from .observability import lifecycle
 from .onboarding import NativeOnboarding
 from .profiles import ProfileData as ProfileFileEntry
 from .storage import profile_path
@@ -503,6 +504,17 @@ class HomeConnectConfigFlow(NativeOnboarding, domain=DOMAIN):
             config_entry = self.hass.config_entries.async_entry_for_domain_unique_id(
                 self.handler, self.unique_id
             )
+            if config_entry:
+                runtime = getattr(config_entry, "runtime_data", None)
+                lifecycle(self.hass, config_entry.entry_id).discovery(
+                    stored_host=config_entry.data[CONF_HOST],
+                    advertised_host=str(discovery_info.ip_address),
+                    advertised_hosts=[str(address) for address in discovery_info.ip_addresses],
+                    manual=config_entry.data.get(CONF_MANUAL_HOST, False),
+                    connected=runtime.coordinator.connected if runtime is not None else None,
+                    loaded=config_entry.state is ConfigEntryState.LOADED,
+                    setup_retry=config_entry.state is ConfigEntryState.SETUP_RETRY,
+                )
             if config_entry and not config_entry.data.get(CONF_MANUAL_HOST, False):
                 updates = {CONF_HOST: str(discovery_info.ip_address)}
             self._abort_if_unique_id_configured(updates=updates)

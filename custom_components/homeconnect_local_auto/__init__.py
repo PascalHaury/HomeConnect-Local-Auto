@@ -35,6 +35,7 @@ from .const import (
 from .coordinator import HomeConnectCoordinator
 from .entity_descriptions import get_available_entities
 from .helpers import error_decorator, get_config_entry_from_call
+from .observability import forget_lifecycle, lifecycle
 from .storage import profile_path
 
 if TYPE_CHECKING:
@@ -188,6 +189,21 @@ async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: HCConfigEntry,
 ) -> bool:
+    """Track setup failures, including profile loading, without exporting errors."""
+    health = lifecycle(hass, config_entry.entry_id)
+    health.setup_attempts += 1
+    health.event("setup_started")
+    try:
+        result = await _async_setup_entry(hass, config_entry)
+    except BaseException:
+        health.setup_failures += 1
+        health.event("setup_failure")
+        raise
+    health.event("setup_completed")
+    return result
+
+
+async def _async_setup_entry(hass: HomeAssistant, config_entry: HCConfigEntry) -> bool:
     """Set up this integration using config entry."""
     if config_entry.version == 1:
         _LOGGER.debug("Setting up %s", config_entry.data[CONF_DESCRIPTION]["info"].get("model"))
@@ -200,7 +216,7 @@ async def async_setup_entry(
     coordinator = HomeConnectCoordinator(hass, config_entry, description)
 
     async def close_on_stop(_event: Event) -> None:
-        await coordinator.close()
+        await coordinator.close("shutdown")
 
     try:
         appliance = coordinator.appliance
@@ -232,7 +248,7 @@ async def async_setup_entry(
 
         await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
     except BaseException:
-        await coordinator.close()
+        await coordinator.close("setup_failure")
         raise
     config_entry.async_on_unload(
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, close_on_stop)
@@ -243,6 +259,9 @@ async def async_setup_entry(
 
 async def async_unload_entry(hass: HomeAssistant, entry: HCConfigEntry) -> bool:
     """Unload a config entry."""
+    health = lifecycle(hass, entry.entry_id)
+    health.unload_attempts += 1
+    health.event("unload_started")
     if entry.version == 1:
         _LOGGER.debug("Unloading %s", entry.data[CONF_DESCRIPTION]["info"].get("vib"))
     else:
@@ -251,6 +270,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: HCConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         await entry.runtime_data.coordinator.close()
+        health.successful_unloads += 1
+    else:
+        health.event("unload_failed")
     return unload_ok
 
 
@@ -261,6 +283,7 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: HCConfigEntry) 
 
 async def async_remove_entry(hass: HomeAssistant, config_entry: HCConfigEntry) -> None:
     """Remove a config entry."""
+    forget_lifecycle(hass, config_entry.entry_id)
 
     def remove_files(storage_dir: Path, config_entry: HCConfigEntry) -> None:
         """Remove profile files."""

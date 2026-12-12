@@ -81,7 +81,51 @@ async def test_thousand_refusals_backoff_and_cancel(
         await worker.close()
     assert original_task.cancelled()
     assert worker.next_retry is None
+    assert worker.lifecycle.initialization_failures == 1_000
+    assert worker.lifecycle.reconnect_attempts == 999
+    assert worker.lifecycle.unexpected_disconnects == 0
+    assert worker.lifecycle.last_disconnect_reason == "intentional_unload"
     appliance.close.assert_awaited_once()
+
+
+async def test_transport_disconnect_and_recovery_counters(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Transport loss, recovery and intentional shutdown remain distinct."""
+    recovered = asyncio.Event()
+    calls = 0
+
+    async def wait_disconnected() -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return
+        recovered.set()
+        await asyncio.Event().wait()
+
+    appliance = Mock(
+        connected=True,
+        connect=AsyncMock(),
+        wait_disconnected=AsyncMock(side_effect=wait_disconnected),
+        disconnect=AsyncMock(),
+        close=AsyncMock(),
+    )
+    monkeypatch.setattr(coordinator, "HomeAppliance", Mock(return_value=appliance))
+    monkeypatch.setattr(coordinator, "sleep", AsyncMock())
+    worker = coordinator.HomeConnectCoordinator(hass, CONFIG_ENTRIES[0], DEVICE_DESCRIPTION)
+    worker.start()
+    try:
+        async with asyncio.timeout(2):
+            await recovered.wait()
+        assert worker.lifecycle.successful_connections == 2
+        assert worker.lifecycle.unexpected_disconnects == 1
+        assert worker.lifecycle.reconnect_attempts == 1
+        assert worker.lifecycle.last_event == "reconnected"
+        assert worker.lifecycle.last_disconnect_reason == "connection_lost"
+    finally:
+        await worker.close("shutdown")
+    assert worker.lifecycle.unexpected_disconnects == 1
+    assert worker.lifecycle.last_disconnect_reason == "shutdown"
 
 
 async def test_close_cancels_active_connect(

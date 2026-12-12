@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from custom_components import homeconnect_local_auto
+from custom_components.homeconnect_local_auto.observability import lifecycle
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeconnect_websocket.testutils import MockAppliance
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -39,6 +40,8 @@ async def test_load_unload_entry(
     await hass.async_block_till_done()
 
     assert config_entry.state is ConfigEntryState.LOADED
+    health = lifecycle(hass, config_entry.entry_id)
+    assert health.setup_attempts == 1
 
     appliance_mock.assert_called_once_with(
         description=DEVICE_DESCRIPTION,
@@ -53,6 +56,8 @@ async def test_load_unload_entry(
     await hass.async_block_till_done()
 
     assert config_entry.state is ConfigEntryState.NOT_LOADED
+    assert health.successful_unloads == 1
+    assert health.last_disconnect_reason == "intentional_unload"
 
     appliance.session.close.assert_awaited_once()
 
@@ -99,6 +104,25 @@ async def test_disable_and_enable_replaces_owned_worker(
     worker = entry.runtime_data.coordinator._worker
     assert worker is not initial_worker
     assert not worker.done()
+    health = lifecycle(hass, entry.entry_id)
+    assert health.setup_attempts == 2
+    assert health.successful_unloads == 1
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert worker.cancelled()
+
+
+async def test_profile_setup_failure_is_recorded(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Failure before coordinator creation also leaves sanitized evidence."""
+    entry = MockConfigEntry(domain=DOMAIN, version=2, data=CONFIG_ENTRIES[1].data)
+    monkeypatch.setattr(
+        homeconnect_local_auto, "load_description", Mock(side_effect=ValueError("synthetic-secret"))
+    )
+    with pytest.raises(ValueError):
+        await homeconnect_local_auto.async_setup_entry(hass, entry)
+    health = lifecycle(hass, entry.entry_id)
+    assert health.setup_failures == 1
+    assert health.last_event == "setup_failure"
+    assert "synthetic-secret" not in str(health.snapshot())

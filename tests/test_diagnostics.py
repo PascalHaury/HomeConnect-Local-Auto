@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from custom_components.homeconnect_local_auto.const import CONF_PSK, DOMAIN
 from custom_components.homeconnect_local_auto.diagnostics import async_get_config_entry_diagnostics
+from custom_components.homeconnect_local_auto.observability import forget_lifecycle, lifecycle
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 if TYPE_CHECKING:
@@ -34,4 +35,37 @@ async def test_diagnostics_excludes_config_and_appliance_data(hass: HomeAssistan
     result = await async_get_config_entry_diagnostics(hass, entry)
     assert result["connection"]["last_failure"] == "timeout"
     assert result["connection"]["retries_since_stable_connection"] == 2
+    assert result["connection"]["connection_uptime_seconds"] is None
+    assert result["lifecycle"]["successful_connections"] == 0
+    assert entry.entry_id not in json.dumps(result)
     assert "synthetic-" not in json.dumps(result)
+
+
+async def test_lifecycle_record_retention_and_removal(hass: HomeAssistant) -> None:
+    """Reloads reuse one record; removal releases it; addresses stay absent."""
+    health = lifecycle(hass, "synthetic-entry")
+    health.discovery(
+        stored_host="192.0.2.1",
+        advertised_host="2001:db8::1",
+        advertised_hosts=["192.0.2.1", "2001:db8::1"],
+        manual=False,
+        connected=True,
+        loaded=True,
+    )
+    changed_at = health.last_address_change_at
+    health.discovery(
+        stored_host="2001:db8::1",
+        advertised_host="2001:db8::1",
+        advertised_hosts=["2001:db8::1"],
+        manual=False,
+        connected=None,
+        loaded=False,
+    )
+    assert lifecycle(hass, "synthetic-entry") is health
+    assert health.discovery_reload_requests == 1
+    assert health.last_address_change_at == changed_at
+    assert health.last_reload_requested_while_connected is True
+    assert "192.0.2" not in json.dumps(health.snapshot())
+    assert "2001:db8" not in json.dumps(health.snapshot())
+    forget_lifecycle(hass, "synthetic-entry")
+    assert lifecycle(hass, "synthetic-entry").discovery_announcements == 0
