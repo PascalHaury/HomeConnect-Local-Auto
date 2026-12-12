@@ -25,6 +25,8 @@ class Lifecycle:
     unexpected_disconnects: int = 0
     reconnect_attempts: int = 0
     initialization_failures: int = 0
+    cleanup_failures: int = 0
+    unexpected_worker_exits: int = 0
     discovery_announcements: int = 0
     discovery_address_changes: int = 0
     discovery_reload_requests: int = 0
@@ -33,6 +35,9 @@ class Lifecycle:
     last_setup_at: str | None = None
     last_unload_at: str | None = None
     last_disconnect_reason: str | None = None
+    last_connection_failure: str | None = None
+    last_cleanup_failure: str | None = None
+    last_recovered_at: str | None = None
     last_discovery_decision: str | None = None
     last_discovery_at: str | None = None
     last_discovery_connected: bool | None = None
@@ -50,6 +55,8 @@ class Lifecycle:
             self.last_setup_at = self.last_event_at
         elif reason == "unload_started":
             self.last_unload_at = self.last_event_at
+        elif reason == "reconnected":
+            self.last_recovered_at = self.last_event_at
 
     def snapshot(self) -> dict:
         """Export only these fixed fields, never the entry ID used internally."""

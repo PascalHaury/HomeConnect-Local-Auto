@@ -24,12 +24,13 @@ async def async_get_config_entry_diagnostics(
     now = hass.loop.time()
     initialized = coordinator.last_initialized
     next_retry = coordinator.next_retry
+    health = lifecycle(hass, entry.entry_id)
     return {
         "integration_version": integration.version,
         "requirements": integration.requirements,
         "config_entry_version": entry.version,
         "lifecycle_counter_lifetime": "since_ha_start_or_entry_removal_including_reloads",
-        "lifecycle": lifecycle(hass, entry.entry_id).snapshot(),
+        "lifecycle": health.snapshot(),
         "connection": {
             "connected": coordinator.connected,
             "connection_uptime_seconds": (
@@ -37,7 +38,8 @@ async def async_get_config_entry_diagnostics(
                 if coordinator.connected and initialized is not None
                 else None
             ),
-            "last_failure": coordinator.last_failure,
+            "current_failure": coordinator.last_failure,
+            "last_failure": health.last_connection_failure,
             "seconds_since_initialization": (
                 round(now - initialized, 1) if initialized is not None else None
             ),

@@ -15,7 +15,6 @@ from zipfile import BadZipFile, ZipFile
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 from aiohttp import ClientError
-from homeassistant.components import zeroconf
 from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_USER, ConfigEntryState
 from homeassistant.const import (
@@ -39,8 +38,6 @@ from homeconnect_websocket import (
     parse_device_description,
 )
 from homeconnect_websocket.errors import HomeConnectError
-from zeroconf import BadTypeInNameException, DNSPointer, IPVersion, current_time_millis
-from zeroconf.asyncio import AsyncServiceInfo
 
 from . import HC_KEY, HCConfig
 from .connection import LocalAppliance as HomeAppliance
@@ -54,6 +51,7 @@ from .const import (
     CONF_PSK,
     DOMAIN,
 )
+from .discovery import cached_appliance_addresses
 from .observability import lifecycle
 from .onboarding import NativeOnboarding
 from .profiles import ProfileData as ProfileFileEntry
@@ -68,7 +66,6 @@ if TYPE_CHECKING:
     from . import HCConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
-HOME_CONNECT_SERVICE = "_homeconnect._tcp.local."
 MAX_ARCHIVE_MEMBERS = 512
 MAX_PROFILE_BYTES = 64 * 1024 * 1024
 APPLIANCE_INFO_FIELDS = (
@@ -109,29 +106,8 @@ def _valid_host(host: str) -> bool:
 
 def _cached_appliance_host(hass: HomeAssistant, appliance_id: str) -> str | None:
     """Use Home Assistant's existing mDNS cache without sending discovery queries."""
-    if zeroconf.DOMAIN not in hass.config.components:
-        return None
-
-    instance = zeroconf.async_get_async_zeroconf(hass).zeroconf
-    now = current_time_millis()
-    appliance_key = appliance_id.encode()
-    matches = set()
-    for record in instance.cache.entries_with_name(HOME_CONNECT_SERVICE):
-        if not isinstance(record, DNSPointer) or record.is_expired(now):
-            continue
-        try:
-            service = AsyncServiceInfo(HOME_CONNECT_SERVICE, record.alias)
-        except BadTypeInNameException:
-            continue
-        if (
-            not service.load_from_cache(instance, now)
-            or service.properties.get(b"id") != appliance_key
-        ):
-            continue
-        for address in service.ip_addresses_by_version(IPVersion.All):
-            if not (address.is_link_local or address.is_unspecified or address.is_multicast):
-                matches.add(str(address))
-                break
+    cached_services = cached_appliance_addresses(hass, appliance_id)
+    matches = {str(addresses[0]) for addresses in cached_services if addresses}
     return matches.pop() if len(matches) == 1 else None
 
 

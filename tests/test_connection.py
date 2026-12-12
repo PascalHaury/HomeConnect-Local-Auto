@@ -6,6 +6,7 @@ import asyncio
 import ssl
 from base64 import urlsafe_b64encode
 from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp import ClientError, web
@@ -32,6 +33,45 @@ def local_tls_psk() -> tuple[ssl.SSLContext, str]:
     ssl_context.set_ciphers("PSK")
     ssl_context.set_psk_server_callback(lambda _: key)
     return ssl_context, urlsafe_b64encode(key).decode()
+
+
+async def test_failed_reset_drains_tasks_and_rebuilds_transport(
+    monkeypatch: pytest.MonkeyPatch, local_tls_psk: tuple[ssl.SSLContext, str]
+) -> None:
+    """A failed reset still joins cancelled tasks and discards the old connector."""
+    _, psk64 = local_tls_psk
+    appliance = connection.LocalAppliance(
+        description=DEVICE_DESCRIPTION,
+        host="192.0.2.1",
+        app_name="test",
+        app_id="test",
+        psk64=psk64,
+    )
+    old_session = appliance.session
+    old_http = appliance._http
+    task = asyncio.create_task(asyncio.Event().wait())
+    old_session._task_manager._background_tasks.add(task)
+    socket_close = AsyncMock()
+    monkeypatch.setattr(old_session._socket, "close", socket_close)
+    monkeypatch.setattr(old_session, "_reset", AsyncMock(side_effect=OSError("reset failed")))
+    try:
+        with pytest.raises(OSError, match="reset failed"):
+            await appliance.disconnect()
+        assert task.cancelled()
+        old_session._task_manager._background_tasks.remove(task)
+        socket_close.assert_awaited_once()
+        assert old_http.closed
+
+        connect = AsyncMock(side_effect=ConnectionRefusedError)
+        monkeypatch.setattr(connection.LocalSession, "connect", connect)
+        with pytest.raises(ConnectionRefusedError):
+            await appliance.connect()
+        assert appliance.session is not old_session
+        assert not appliance._http.closed
+        connect.assert_awaited_once()
+    finally:
+        await appliance.close()
+    assert appliance._http.closed
 
 
 async def test_protocol_initialize_request_and_remote_close(  # noqa: PLR0915

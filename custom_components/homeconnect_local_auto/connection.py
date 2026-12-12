@@ -105,17 +105,19 @@ class LocalSession(HCSession):
             task.cancel()
         try:
             await self._reset()
-            if tasks:
-                await asyncio.gather(*tasks, return_exceptions=True)
         finally:
             try:
-                async with asyncio.timeout(CLOSE_TIMEOUT):
-                    await self._socket.close()
-            except TimeoutError:
-                # aiohttp aborts the underlying connection when close is cancelled.
-                pass
+                if tasks:
+                    await asyncio.gather(*tasks, return_exceptions=True)
             finally:
-                self.connection_state = ConnectionState.CLOSED
+                try:
+                    async with asyncio.timeout(CLOSE_TIMEOUT):
+                        await self._socket.close()
+                except TimeoutError:
+                    # aiohttp aborts the underlying connection when close is cancelled.
+                    pass
+                finally:
+                    self.connection_state = ConnectionState.CLOSED
 
 
 class LocalAppliance(HomeAppliance):
@@ -141,13 +143,8 @@ class LocalAppliance(HomeAppliance):
             logger=_PROTOCOL_LOGGER,
             reconect=False,
         )
-        trace = TraceConfig()
-        trace.on_request_redirect.append(_reject_redirect)
-        self._http = ClientSession(
-            timeout=ClientTimeout(total=CONNECT_TIMEOUT, connect=CONNECT_TIMEOUT),
-            trace_configs=[trace],
-            cookie_jar=DummyCookieJar(),
-        )
+        self._http = self._new_http_session()
+        self._local_host = host
         self._session_for_host = partial(
             LocalSession,
             app_name=app_name,
@@ -155,15 +152,26 @@ class LocalAppliance(HomeAppliance):
             psk64=psk64,
             iv64=iv64,
             message_handler=self._message_handler,
-            aiohttp_session=self._http,
             logger=_PROTOCOL_LOGGER,
             task_manager=self._task_manager,
         )
-        self.session = self._session_for_host(host)
+        self.session = self._session_for_host(host, aiohttp_session=self._http)
+
+    @staticmethod
+    def _new_http_session() -> ClientSession:
+        trace = TraceConfig()
+        trace.on_request_redirect.append(_reject_redirect)
+        return ClientSession(
+            timeout=ClientTimeout(total=CONNECT_TIMEOUT, connect=CONNECT_TIMEOUT),
+            trace_configs=[trace],
+            cookie_jar=DummyCookieJar(),
+        )
 
     def set_disconnected_host(self, host: str) -> None:
         """Replace the closed session while preserving entities and the HTTP client."""
-        self.session = self._session_for_host(host)
+        self._local_host = host
+        if not self._http.closed:
+            self.session = self._session_for_host(host, aiohttp_session=self._http)
 
     @property
     def connected(self) -> bool:
@@ -172,6 +180,9 @@ class LocalAppliance(HomeAppliance):
 
     async def connect(self) -> None:
         """Initialize once under an end-to-end deadline."""
+        if self._http.closed:
+            self._http = self._new_http_session()
+            self.session = self._session_for_host(self._local_host, aiohttp_session=self._http)
         async with asyncio.timeout(INITIALIZATION_TIMEOUT):
             await super().connect()
             async with self.callback_manager:
@@ -190,7 +201,12 @@ class LocalAppliance(HomeAppliance):
 
     async def disconnect(self) -> None:
         """Clean up the current attempt while retaining entity objects."""
-        await self.session.close()
+        try:
+            await self.session.close()
+        except BaseException:
+            # Discard the connector if graceful cleanup failed or was cancelled.
+            await self._http.close()
+            raise
 
     async def close(self) -> None:
         """Dispose of the appliance and its HTTP connector."""

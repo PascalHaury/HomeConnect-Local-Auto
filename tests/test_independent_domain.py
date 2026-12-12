@@ -24,6 +24,7 @@ from custom_components.homeconnect_local_auto.const import (
     CONF_FEATURE_FILENAME,
     DOMAIN,
 )
+from custom_components.homeconnect_local_auto.discovery import HOME_CONNECT_SERVICE
 from custom_components.homeconnect_local_auto.storage import profile_path
 from homeassistant.components.zeroconf.discovery import ZeroconfDiscovery
 from homeassistant.config_entries import (
@@ -139,7 +140,7 @@ def test_installation_identity_and_shared_requirement() -> None:
         == reference["requirements"]
         == [f"homeconnect-websocket=={version('homeconnect-websocket')}"]
     )
-    assert manifest["zeroconf"] == reference["zeroconf"] == [config_flow.HOME_CONNECT_SERVICE]
+    assert manifest["zeroconf"] == reference["zeroconf"] == [HOME_CONNECT_SERVICE]
     assert manifest["loggers"] == [f"custom_components.{DOMAIN}"]
     assert manifest["documentation"] == "https://github.com/PascalHaury/HomeConnect-Local-Auto"
     assert manifest["requirements"] == project["project"]["dependencies"]
@@ -344,7 +345,7 @@ async def test_discovery_does_not_take_over_original(
 
 async def test_zeroconf_dispatches_to_both_domains(hass: HomeAssistant) -> None:
     """HA's shared listener fans out a service advertisement to both matching domains."""
-    service_type = config_flow.HOME_CONNECT_SERVICE
+    service_type = HOME_CONNECT_SERVICE
     with (
         patch(
             "homeassistant.components.zeroconf.discovery.info_from_service",

@@ -22,6 +22,7 @@ async def test_diagnostics_excludes_config_and_appliance_data(hass: HomeAssistan
         data={CONF_PSK: "synthetic-psk", "future_token": "synthetic-token"},
     )
     now = hass.loop.time()
+    lifecycle(hass, entry.entry_id).last_connection_failure = "connection_refused"
     entry.runtime_data = SimpleNamespace(
         appliance=SimpleNamespace(info={"serialNumber": "synthetic-serial"}),
         coordinator=SimpleNamespace(
@@ -33,12 +34,19 @@ async def test_diagnostics_excludes_config_and_appliance_data(hass: HomeAssistan
         ),
     )
     result = await async_get_config_entry_diagnostics(hass, entry)
-    assert result["connection"]["last_failure"] == "timeout"
+    assert result["connection"]["current_failure"] == "timeout"
+    assert result["connection"]["last_failure"] == "connection_refused"
     assert result["connection"]["retries_since_stable_connection"] == 2
     assert result["connection"]["connection_uptime_seconds"] is None
     assert result["lifecycle"]["successful_connections"] == 0
     assert entry.entry_id not in json.dumps(result)
     assert "synthetic-" not in json.dumps(result)
+
+    entry.runtime_data.coordinator.connected = True
+    entry.runtime_data.coordinator.last_failure = None
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    assert result["connection"]["current_failure"] is None
+    assert result["connection"]["last_failure"] == "connection_refused"
 
 
 async def test_lifecycle_record_retention_and_removal(hass: HomeAssistant) -> None:

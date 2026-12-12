@@ -6,7 +6,7 @@ from ipaddress import ip_address
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from custom_components.homeconnect_local_auto import config_flow
+from custom_components.homeconnect_local_auto import config_flow, discovery
 from zeroconf import DNSAddress, DNSCache, DNSPointer, DNSService, DNSText
 from zeroconf.const import _CLASS_IN, _TYPE_A, _TYPE_PTR, _TYPE_SRV, _TYPE_TXT
 
@@ -19,7 +19,7 @@ def test_cache_matching_uses_exact_appliance_id(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Use a fresh cached address, and fall back for ambiguous or absent matches."""
-    service = config_flow.HOME_CONNECT_SERVICE
+    service = discovery.HOME_CONNECT_SERVICE
     cache = DNSCache()
 
     def add_appliance(name: str, appliance_id: str, host: str, *, ttl: int = 120) -> None:
@@ -37,7 +37,7 @@ def test_cache_matching_uses_exact_appliance_id(
 
     hass.config.components.add("zeroconf")
     monkeypatch.setattr(
-        config_flow.zeroconf,
+        discovery.zeroconf,
         "async_get_async_zeroconf",
         lambda _hass: SimpleNamespace(zeroconf=SimpleNamespace(cache=cache)),
     )

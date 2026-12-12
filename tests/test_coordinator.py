@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from custom_components.homeconnect_local_auto import coordinator
+from custom_components.homeconnect_local_auto.const import CONF_MANUAL_HOST
 from homeassistant.const import CONF_HOST
 from homeconnect_websocket import ConnectionFailedError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -91,8 +92,9 @@ async def test_thousand_refusals_backoff_and_cancel(
     appliance.close.assert_awaited_once()
 
 
+@pytest.mark.parametrize("cleanup_fails", [False, True])
 async def test_transport_disconnect_and_recovery_counters(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, *, cleanup_fails: bool
 ) -> None:
     """Transport loss, recovery and intentional shutdown remain distinct."""
     recovered = asyncio.Event()
@@ -110,7 +112,7 @@ async def test_transport_disconnect_and_recovery_counters(
         connected=True,
         connect=AsyncMock(),
         wait_disconnected=AsyncMock(side_effect=wait_disconnected),
-        disconnect=AsyncMock(),
+        disconnect=AsyncMock(side_effect=[OSError(), None] if cleanup_fails else None),
         close=AsyncMock(),
     )
     monkeypatch.setattr(coordinator, "HomeAppliance", Mock(return_value=appliance))
@@ -125,10 +127,43 @@ async def test_transport_disconnect_and_recovery_counters(
         assert worker.lifecycle.reconnect_attempts == 1
         assert worker.lifecycle.last_event == "reconnected"
         assert worker.lifecycle.last_disconnect_reason == "connection_lost"
+        assert worker.lifecycle.last_connection_failure == "connection_lost"
+        assert worker.lifecycle.last_recovered_at is not None
+        assert worker.last_failure is None
+        assert worker.lifecycle.cleanup_failures == int(cleanup_fails)
+        assert worker.lifecycle.unexpected_worker_exits == 0
     finally:
         await worker.close("shutdown")
     assert worker.lifecycle.unexpected_disconnects == 1
     assert worker.lifecycle.last_disconnect_reason == "shutdown"
+    assert worker.lifecycle.last_connection_failure == "connection_lost"
+
+
+async def test_unexpected_worker_exit_is_observable(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A programming error is visible without logging its message or spawning a worker."""
+    appliance = Mock(
+        connect=AsyncMock(side_effect=ArithmeticError("synthetic-secret")),
+        disconnect=AsyncMock(),
+        close=AsyncMock(),
+    )
+    monkeypatch.setattr(coordinator, "HomeAppliance", Mock(return_value=appliance))
+    worker = coordinator.HomeConnectCoordinator(hass, CONFIG_ENTRIES[0], DEVICE_DESCRIPTION)
+    worker.start()
+    observed = asyncio.Event()
+    worker._worker.add_done_callback(lambda _task: observed.set())
+    try:
+        async with asyncio.timeout(2):
+            await observed.wait()
+        assert worker.lifecycle.unexpected_worker_exits == 1
+        assert worker.lifecycle.last_event == "worker_stopped"
+        assert worker.last_failure == "worker_stopped"
+        assert "ArithmeticError" in caplog.text
+        assert "synthetic-secret" not in caplog.text
+        appliance.disconnect.assert_awaited_once()
+    finally:
+        await worker.close()
 
 
 async def test_close_cancels_active_connect(
@@ -227,6 +262,75 @@ async def test_recovery_keeps_host_until_an_alternate_initializes(
             5 * 2**index for index in range(len(attempts) - 1)
         ]
         reload.assert_not_awaited()
+    finally:
+        await worker.close()
+
+
+async def test_promoted_candidate_is_removed_and_other_candidates_expire(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep other recent addresses within the cap and age out old announcements."""
+    monkeypatch.setattr(coordinator, "HomeAppliance", Mock())
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG_ENTRIES[0].data)
+    entry.add_to_hass(hass)
+    worker = coordinator.HomeConnectCoordinator(hass, entry, DEVICE_DESCRIPTION)
+    advertised = [ip_address(f"192.0.2.{index}") for index in range(10, 22)]
+    worker.consider_discovery(advertised)
+    assert worker._recovery_hosts() == tuple(map(str, advertised[:8]))
+
+    worker._record_initialized_connection(str(advertised[0]))
+    assert worker._recovery_hosts() == tuple(map(str, advertised[1:8]))
+    assert entry.data[CONF_HOST] == str(advertised[0])
+
+    worker._discovery_expires = hass.loop.time()
+    assert worker._recovery_hosts() == ()
+
+
+@pytest.mark.parametrize("manual_host", [False, True])
+async def test_startup_recovery_uses_passive_cache_after_failure(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, *, manual_host: bool
+) -> None:
+    """An announcement processed before setup can still be found during recovery."""
+    data = {**CONFIG_ENTRIES[0].data, CONF_MANUAL_HOST: manual_host}
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="synthetic", data=data)
+    entry.add_to_hass(hass)
+    alternate = ip_address("192.0.2.42")
+    cache = Mock(return_value=[[alternate]])
+    ready = asyncio.Event()
+
+    async def connected() -> None:
+        ready.set()
+        await asyncio.Event().wait()
+
+    async def connect() -> None:
+        assert entry.data[CONF_HOST] == data[CONF_HOST]
+        if appliance.connect.await_count == 1:
+            cache.assert_not_called()
+            raise ConnectionRefusedError
+
+    appliance = Mock(
+        connected=True,
+        connect=AsyncMock(side_effect=connect),
+        wait_disconnected=AsyncMock(side_effect=connected),
+        disconnect=AsyncMock(),
+        close=AsyncMock(),
+    )
+    monkeypatch.setattr(coordinator, "cached_appliance_addresses", cache)
+    monkeypatch.setattr(coordinator, "sleep", AsyncMock())
+    monkeypatch.setattr(coordinator, "HomeAppliance", Mock(return_value=appliance))
+    worker = coordinator.HomeConnectCoordinator(hass, entry, DEVICE_DESCRIPTION)
+    worker.start()
+    try:
+        async with asyncio.timeout(2):
+            await ready.wait()
+        if manual_host:
+            cache.assert_not_called()
+            appliance.set_disconnected_host.assert_not_called()
+            assert entry.data[CONF_HOST] == data[CONF_HOST]
+        else:
+            cache.assert_called_once_with(hass, entry.unique_id)
+            appliance.set_disconnected_host.assert_called_once_with(str(alternate))
+            assert entry.data[CONF_HOST] == str(alternate)
     finally:
         await worker.close()
 
