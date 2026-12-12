@@ -130,7 +130,10 @@ class ProfileClient:
             "GET",
             self._api + "/api/homeappliances",
             operation="enumeration",
-            headers={"Authorization": f"Bearer {self._token}", "Accept": "application/json"},
+            headers={
+                "Authorization": f"Bearer {self._token}",
+                "Accept": "application/vnd.bsh.sdk.v1+json",
+            },
         )
         payload = data.get("data")
         appliances = payload.get("homeappliances") if isinstance(payload, dict) else None
